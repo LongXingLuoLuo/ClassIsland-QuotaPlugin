@@ -1,0 +1,325 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:ClassIsland.QuotaPlugin.Controls"
+             x:Class="ClassIsland.QuotaPlugin.Controls.QuotaDisplayView"
+             VerticalAlignment="Center">
+    <UserControl.Resources>
+        <SolidColorBrush x:Key="QuotaHoverBrush" Color="#18FFFFFF" />
+    </UserControl.Resources>
+
+    <UserControl.Styles>
+        <Style Selector="Border.quota-trigger">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="5,2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Transitions">
+                <Transitions>
+                    <BrushTransition Property="Background" Duration="0:0:0.14" />
+                </Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Border.quota-trigger:pointerover">
+            <Setter Property="Background" Value="{DynamicResource QuotaHoverBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border x:Name="RootTrigger"
+            Classes="quota-trigger"
+            VerticalAlignment="Center"
+            ToolTip.ShowDelay="280"
+            PointerEntered="OnRootPointerEntered"
+            PointerPressed="OnRootPointerPressed">
+        <FlyoutBase.AttachedFlyout>
+            <Flyout Placement="Bottom" ShowMode="Transient">
+                <controls:QuotaDetailCard x:Name="FlyoutDetailCard" />
+            </Flyout>
+        </FlyoutBase.AttachedFlyout>
+
+        <Panel VerticalAlignment="Center">
+            <!-- 样式 1：Ring（默认，同心双环 / 单环仪表盘，统一外径） -->
+            <StackPanel x:Name="RingPanel"
+                        Orientation="Horizontal"
+                        Spacing="5.5"
+                        VerticalAlignment="Center">
+                <Path x:Name="RingProviderIcon"
+                      Width="13.5" Height="13.5"
+                      Stretch="Uniform"
+                      Opacity="0.88"
+                      VerticalAlignment="Center" />
+
+                <Grid Width="22" Height="22" x:Name="RingVisualHost" VerticalAlignment="Center">
+                    <controls:RingProgressControl x:Name="RingControl"
+                                                  Width="22" Height="22"
+                                                  StrokeThickness="2.6"
+                                                  SecondaryStrokeThickness="2.0"
+                                                  RingGap="1.6" />
+                    <Ellipse x:Name="RingCachedDot"
+                             Width="5.5" Height="5.5"
+                             HorizontalAlignment="Right"
+                             VerticalAlignment="Bottom"
+                             Fill="#D97706"
+                             Stroke="#B3FFFFFF"
+                             StrokeThickness="0.9"
+                             IsVisible="False" />
+                </Grid>
+
+                <TextBlock x:Name="RingPrimaryText"
+                           VerticalAlignment="Center"
+                           Margin="0,0,0,0.5">
+                    <Run x:Name="RingPrimaryNumberRun" Text="--" FontSize="14" FontWeight="Bold" /><Run x:Name="RingPrimaryPercentRun" Text="" FontSize="10.5" FontWeight="SemiBold" />
+                </TextBlock>
+
+                <StackPanel x:Name="RingSecondaryGroup"
+                            Orientation="Horizontal"
+                            Spacing="4"
+                            VerticalAlignment="Center"
+                            IsVisible="False">
+                    <TextBlock Text="·"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Opacity="0.38"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="RingSecondaryText"
+                               VerticalAlignment="Center"
+                               Margin="0,0,0,0.5">
+                        <Run x:Name="RingSecondaryNumberRun" Text="" FontSize="12.5" FontWeight="SemiBold" /><Run x:Name="RingSecondaryPercentRun" Text="" FontSize="9.5" FontWeight="Medium" />
+                    </TextBlock>
+                </StackPanel>
+
+                <TextBlock x:Name="RingCountdownText"
+                           FontSize="10.5"
+                           Opacity="0.56"
+                           VerticalAlignment="Center"
+                           IsVisible="False" />
+            </StackPanel>
+
+            <!-- 样式 2：Pill（双轨 / 单轨能量胶囊条） -->
+            <Border x:Name="PillPanel"
+                    IsVisible="False"
+                    CornerRadius="12"
+                    Padding="8,3"
+                    BorderThickness="1"
+                    VerticalAlignment="Center">
+                <StackPanel x:Name="PillContentStack" Orientation="Horizontal" Spacing="5.5" VerticalAlignment="Center">
+                    <Ellipse x:Name="PillCachedDot"
+                             Width="5" Height="5"
+                             VerticalAlignment="Center"
+                             IsVisible="False" />
+                    <Path x:Name="PillProviderIcon"
+                          Width="13" Height="13"
+                          Stretch="Uniform"
+                          Opacity="0.88"
+                          VerticalAlignment="Center" />
+
+                    <StackPanel x:Name="PillBarsStack" Spacing="2" VerticalAlignment="Center">
+                        <controls:BarProgressControl x:Name="PillPrimaryBar"
+                                                     Width="34"
+                                                     Height="4" />
+                        <controls:BarProgressControl x:Name="PillSecondaryBar"
+                                                     Width="34"
+                                                     Height="2.5"
+                                                     IsVisible="False" />
+                    </StackPanel>
+
+                    <TextBlock x:Name="PillPrimaryText"
+                               VerticalAlignment="Center"
+                               Margin="0,0,0,0.5">
+                        <Run x:Name="PillPrimaryNumberRun" Text="--" FontSize="13" FontWeight="Bold" /><Run x:Name="PillPrimaryPercentRun" Text="" FontSize="9.5" FontWeight="SemiBold" />
+                    </TextBlock>
+
+                    <StackPanel x:Name="PillSecondaryGroup"
+                                Orientation="Horizontal"
+                                Spacing="3.5"
+                                VerticalAlignment="Center"
+                                IsVisible="False">
+                        <TextBlock Text="·"
+                                   FontSize="11"
+                                   Opacity="0.4"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="PillSecondaryText"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,0,0.5">
+                            <Run x:Name="PillSecondaryNumberRun" Text="" FontSize="11.5" FontWeight="SemiBold" /><Run x:Name="PillSecondaryPercentRun" Text="" FontSize="9" FontWeight="Medium" />
+                        </TextBlock>
+                    </StackPanel>
+
+                    <TextBlock x:Name="PillCountdownText"
+                               FontSize="10"
+                               Opacity="0.56"
+                               VerticalAlignment="Center"
+                               IsVisible="False" />
+                </StackPanel>
+            </Border>
+
+            <!-- 样式 3：Badge（语义色徽章） -->
+            <Border x:Name="BadgePanel"
+                    IsVisible="False"
+                    CornerRadius="10"
+                    Padding="7.5,2.5"
+                    BorderThickness="1"
+                    VerticalAlignment="Center">
+                <StackPanel x:Name="BadgeContentStack" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2.5" VerticalAlignment="Center">
+                        <Ellipse x:Name="BadgePrimaryDot"
+                                 Width="6" Height="6"
+                                 VerticalAlignment="Center" />
+                        <Ellipse x:Name="BadgeSecondaryDot"
+                                 Width="4.8" Height="4.8"
+                                 VerticalAlignment="Center"
+                                 IsVisible="False" />
+                    </StackPanel>
+
+                    <Path x:Name="BadgeProviderIcon"
+                          Width="13" Height="13"
+                          Stretch="Uniform"
+                          Opacity="0.88"
+                          VerticalAlignment="Center" />
+
+                    <TextBlock x:Name="BadgePrimaryText"
+                               VerticalAlignment="Center"
+                               Margin="0,0,0,0.5">
+                        <Run x:Name="BadgePrimaryNumberRun" Text="--" FontSize="13" FontWeight="Bold" /><Run x:Name="BadgePrimaryPercentRun" Text="" FontSize="9.5" FontWeight="SemiBold" />
+                    </TextBlock>
+
+                    <StackPanel x:Name="BadgeSecondaryGroup"
+                                Orientation="Horizontal"
+                                Spacing="3.5"
+                                VerticalAlignment="Center"
+                                IsVisible="False">
+                        <TextBlock Text="·"
+                                   FontSize="11"
+                                   Opacity="0.44"
+                                   VerticalAlignment="Center" />
+                        <TextBlock x:Name="BadgeSecondaryText"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,0,0.5">
+                            <Run x:Name="BadgeSecondaryNumberRun" Text="" FontSize="11.5" FontWeight="SemiBold" /><Run x:Name="BadgeSecondaryPercentRun" Text="" FontSize="9" FontWeight="Medium" />
+                        </TextBlock>
+                    </StackPanel>
+
+                    <TextBlock x:Name="BadgeCountdownText"
+                               FontSize="10"
+                               Opacity="0.64"
+                               VerticalAlignment="Center"
+                               IsVisible="False" />
+                </StackPanel>
+            </Border>
+
+            <!-- 样式 4：Stack（双行微排版） -->
+            <StackPanel x:Name="StackPanelRoot"
+                        IsVisible="False"
+                        Spacing="2.5"
+                        MinWidth="66"
+                        VerticalAlignment="Center">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                    <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
+                        <Ellipse x:Name="StackCachedDot"
+                                 Width="4.5" Height="4.5"
+                                 VerticalAlignment="Center"
+                                 IsVisible="False" />
+                        <Path x:Name="StackProviderIcon"
+                              Width="12" Height="12"
+                              Stretch="Uniform"
+                              Opacity="0.88"
+                              VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1"
+                               x:Name="StackPrimaryText"
+                               VerticalAlignment="Center">
+                        <Run x:Name="StackPrimaryNumberRun" Text="--" FontSize="12" FontWeight="Bold" /><Run x:Name="StackPrimaryPercentRun" Text="" FontSize="9" FontWeight="SemiBold" />
+                    </TextBlock>
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                    <StackPanel Spacing="1.5" VerticalAlignment="Center">
+                        <controls:BarProgressControl x:Name="StackPrimaryBar"
+                                                     Height="3"
+                                                     MinWidth="30"
+                                                     HorizontalAlignment="Stretch" />
+                        <controls:BarProgressControl x:Name="StackSecondaryBar"
+                                                     Height="2"
+                                                     MinWidth="30"
+                                                     HorizontalAlignment="Stretch"
+                                                     IsVisible="False" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1"
+                                x:Name="StackSubGroup"
+                                Orientation="Horizontal"
+                                Spacing="2.5"
+                                VerticalAlignment="Center"
+                                IsVisible="False">
+                        <TextBlock x:Name="StackSecondaryText"
+                                   VerticalAlignment="Center"
+                                   IsVisible="False">
+                            <Run x:Name="StackSecondaryNumberRun" Text="" FontSize="10" FontWeight="SemiBold" /><Run x:Name="StackSecondaryPercentRun" Text="" FontSize="8" FontWeight="Medium" />
+                        </TextBlock>
+                        <TextBlock x:Name="StackCountdownSep"
+                                   Text="·"
+                                   FontSize="9"
+                                   Opacity="0.42"
+                                   VerticalAlignment="Center"
+                                   IsVisible="False" />
+                        <TextBlock x:Name="StackCountdownText"
+                                   FontSize="9.5"
+                                   Opacity="0.58"
+                                   VerticalAlignment="Center"
+                                   IsVisible="False" />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+
+            <!-- 样式 5：Minimal（极简纯数字） -->
+            <StackPanel x:Name="MinimalPanel"
+                        IsVisible="False"
+                        Orientation="Horizontal"
+                        Spacing="5"
+                        VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" Spacing="2.5" VerticalAlignment="Center">
+                    <Ellipse x:Name="MinimalPrimaryDot"
+                             Width="6" Height="6"
+                             VerticalAlignment="Center" />
+                    <Ellipse x:Name="MinimalSecondaryDot"
+                             Width="4.5" Height="4.5"
+                             VerticalAlignment="Center"
+                             IsVisible="False" />
+                </StackPanel>
+
+                <Path x:Name="MinimalProviderIcon"
+                      Width="13.5" Height="13.5"
+                      Stretch="Uniform"
+                      Opacity="0.88"
+                      VerticalAlignment="Center" />
+
+                <TextBlock x:Name="MinimalPrimaryText"
+                           VerticalAlignment="Center"
+                           Margin="0,0,0,0.5">
+                    <Run x:Name="MinimalPrimaryNumberRun" Text="--" FontSize="14" FontWeight="Bold" /><Run x:Name="MinimalPrimaryPercentRun" Text="" FontSize="10.5" FontWeight="SemiBold" />
+                </TextBlock>
+
+                <StackPanel x:Name="MinimalSecondaryGroup"
+                            Orientation="Horizontal"
+                            Spacing="4"
+                            VerticalAlignment="Center"
+                            IsVisible="False">
+                    <TextBlock Text="·"
+                               FontSize="12"
+                               Opacity="0.4"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="MinimalSecondaryText"
+                               VerticalAlignment="Center"
+                               Margin="0,0,0,0.5">
+                        <Run x:Name="MinimalSecondaryNumberRun" Text="" FontSize="12.5" FontWeight="SemiBold" /><Run x:Name="MinimalSecondaryPercentRun" Text="" FontSize="9.5" FontWeight="Medium" />
+                    </TextBlock>
+                </StackPanel>
+
+                <TextBlock x:Name="MinimalCountdownText"
+                           FontSize="10.5"
+                           Opacity="0.56"
+                           VerticalAlignment="Center"
+                           IsVisible="False" />
+            </StackPanel>
+        </Panel>
+    </Border>
+</UserControl>

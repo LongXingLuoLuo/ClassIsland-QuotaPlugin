@@ -1,0 +1,406 @@
+<ci:SettingsPageBase xmlns="https://github.com/avaloniaui"
+                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                     xmlns:ci="http://classisland.tech/schemas/xaml/core"
+                     xmlns:fa="clr-namespace:FluentAvalonia.UI.Controls;assembly=FluentAvalonia"
+                     x:Class="ClassIsland.QuotaPlugin.Views.QuotaSettingsPage">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="16" Margin="0,4,0,24" MaxWidth="860" HorizontalAlignment="Stretch">
+
+            <!-- 顶部状态概览条 -->
+            <Border CornerRadius="10"
+                    Padding="16"
+                    Background="#14808080"
+                    BorderBrush="#26808080"
+                    BorderThickness="1">
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <StackPanel Spacing="2" VerticalAlignment="Center">
+                            <TextBlock Text="采集状态概览"
+                                       FontSize="15"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="实时查看 Codex 与 Antigravity 数据源健康度与最近更新"
+                                       FontSize="12"
+                                       Opacity="0.66" />
+                        </StackPanel>
+
+                        <Button Grid.Column="1"
+                                x:Name="RefreshAllButton"
+                                Classes="accent"
+                                Content="立即全部刷新"
+                                Padding="14,7"
+                                CornerRadius="6"
+                                VerticalAlignment="Center"
+                                Click="OnRefreshAllClick" />
+                    </Grid>
+
+                    <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                        <!-- Codex 状态卡 -->
+                        <Border Grid.Column="0"
+                                CornerRadius="8"
+                                Padding="13,11"
+                                Background="#12808080"
+                                BorderBrush="#22808080"
+                                BorderThickness="1">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                        <Path x:Name="CodexProviderIcon"
+                                              Width="15" Height="15"
+                                              Stretch="Uniform"
+                                              Opacity="0.88"
+                                              VerticalAlignment="Center" />
+                                        <TextBlock Text="Codex"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            CornerRadius="8"
+                                            Padding="7,2"
+                                            Background="#1A808080"
+                                            VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <Ellipse x:Name="CodexStatusDot"
+                                                     Width="6.5" Height="6.5"
+                                                     VerticalAlignment="Center" />
+                                            <TextBlock x:Name="CodexSourceText"
+                                                       Text="等待采集"
+                                                       FontSize="11"
+                                                       Opacity="0.82"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock x:Name="CodexSummaryText"
+                                           Text="尚未获取额度数据"
+                                           FontSize="12.5"
+                                           FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <TextBlock x:Name="CodexTimeText"
+                                           Text="尚未采集"
+                                           FontSize="11"
+                                           Opacity="0.6" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Antigravity 状态卡 -->
+                        <Border Grid.Column="1"
+                                CornerRadius="8"
+                                Padding="13,11"
+                                Background="#12808080"
+                                BorderBrush="#22808080"
+                                BorderThickness="1">
+                            <StackPanel Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                    <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                        <Path x:Name="AntigravityProviderIcon"
+                                              Width="15" Height="15"
+                                              Stretch="Uniform"
+                                              Opacity="0.88"
+                                              VerticalAlignment="Center" />
+                                        <TextBlock Text="Antigravity"
+                                                   FontSize="13.5"
+                                                   FontWeight="SemiBold"
+                                                   VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Border Grid.Column="1"
+                                            CornerRadius="8"
+                                            Padding="7,2"
+                                            Background="#1A808080"
+                                            VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                            <Ellipse x:Name="AntigravityStatusDot"
+                                                     Width="6.5" Height="6.5"
+                                                     VerticalAlignment="Center" />
+                                            <TextBlock x:Name="AntigravitySourceText"
+                                                       Text="等待采集"
+                                                       FontSize="11"
+                                                       Opacity="0.82"
+                                                       VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+
+                                <TextBlock x:Name="AntigravitySummaryText"
+                                           Text="尚未获取额度数据"
+                                           FontSize="12.5"
+                                           FontWeight="Medium"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <TextBlock x:Name="AntigravityTimeText"
+                                           Text="尚未采集"
+                                           FontSize="11"
+                                           Opacity="0.6" />
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 分组一：常规设置 -->
+            <StackPanel Spacing="6">
+                <TextBlock Text="常规设置"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           Margin="2,0,0,2" />
+
+                <fa:SettingsExpander Header="自动刷新间隔（秒）"
+                                     Description="后台轮询额度数据的频率，范围 30 ~ 3600 秒">
+                    <fa:SettingsExpander.Footer>
+                        <NumericUpDown x:Name="RefreshIntervalInput"
+                                       Minimum="30"
+                                       Maximum="3600"
+                                       Increment="30"
+                                       FormatString="0"
+                                       Width="136"
+                                       ValueChanged="OnNumericSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="警戒阈值（剩余 %）"
+                                     Description="剩余额度低于或等于此比例时，顶栏切换为琥珀警告色">
+                    <fa:SettingsExpander.Footer>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" Fill="#F59E0B" VerticalAlignment="Center" />
+                            <NumericUpDown x:Name="WarningThresholdInput"
+                                           Minimum="0"
+                                           Maximum="100"
+                                           Increment="5"
+                                           FormatString="0"
+                                           Width="136"
+                                           ValueChanged="OnNumericSettingChanged" />
+                        </StackPanel>
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="告急阈值（剩余 %）"
+                                     Description="剩余额度低于或等于此比例时，顶栏切换为珊瑚红告急色">
+                    <fa:SettingsExpander.Footer>
+                        <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                            <Ellipse Width="8" Height="8" Fill="#EF4444" VerticalAlignment="Center" />
+                            <NumericUpDown x:Name="CriticalThresholdInput"
+                                           Minimum="0"
+                                           Maximum="100"
+                                           Increment="5"
+                                           FormatString="0"
+                                           Width="136"
+                                           ValueChanged="OnNumericSettingChanged" />
+                        </StackPanel>
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+            </StackPanel>
+
+            <!-- 分组二：Codex 数据源 -->
+            <StackPanel Spacing="6">
+                <TextBlock Text="Codex 数据源"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           Margin="2,0,0,2" />
+
+                <fa:SettingsExpander Header="自定义 codex 可执行文件路径"
+                                     Description="留空将自动从系统 PATH 与 npm 全局目录探测">
+                    <fa:SettingsExpander.Footer>
+                        <TextBox x:Name="CodexPathInput"
+                                 Watermark="留空自动探测"
+                                 Width="300"
+                                 TextChanged="OnTextSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="开启 auth.json Web 回退"
+                                     Description="当本地 CLI 不可用时，尝试读取 Codex 登录凭据调用用量接口">
+                    <fa:SettingsExpander.Footer>
+                        <ToggleSwitch x:Name="CodexWebFallbackSwitch"
+                                      OnContent="开启"
+                                      OffContent="关闭"
+                                      IsCheckedChanged="OnToggleSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="自定义 auth.json 路径"
+                                     Description="留空默认读取当前用户目录下的 .codex/auth.json">
+                    <fa:SettingsExpander.Footer>
+                        <TextBox x:Name="CodexAuthPathInput"
+                                 Watermark="留空使用 ~/.codex/auth.json"
+                                 Width="300"
+                                 TextChanged="OnTextSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+            </StackPanel>
+
+            <!-- 分组三：Antigravity 数据源 -->
+            <StackPanel Spacing="6">
+                <TextBlock Text="Antigravity 数据源"
+                           FontSize="14"
+                           FontWeight="SemiBold"
+                           Margin="2,0,0,2" />
+
+                <fa:SettingsExpander Header="启用 Cloud Code 实时查询（5h + 每周）"
+                                     Description="拉取 5 小时与每周共享限额；属非公开内部接口，可随时关闭">
+                    <fa:SettingsExpander.Footer>
+                        <ToggleSwitch x:Name="AntigravityCloudRealtimeSwitch"
+                                      OnContent="开启"
+                                      OffContent="关闭"
+                                      IsCheckedChanged="OnToggleSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="实时认证模式"
+                                     Description="选择 Cloud Code 实时查询使用的 Google OAuth 凭证来源">
+                    <fa:SettingsExpander.Footer>
+                        <ComboBox x:Name="AntigravityAuthModeComboBox"
+                                  MinWidth="300"
+                                  SelectionChanged="OnAuthModeSelectionChanged">
+                            <ComboBoxItem Content="自动（独立登录优先，回退复用 OpenCode 凭证）" Tag="Auto" />
+                            <ComboBoxItem Content="仅插件独立登录（模式 B，不依赖 OpenCode）" Tag="StandaloneOnly" />
+                            <ComboBoxItem Content="仅复用 OpenCode 凭证（模式 A，零重登）" Tag="OpenCodeReuseOnly" />
+                        </ComboBox>
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <!-- 模式 B · 独立 Google 账号 -->
+                <Border CornerRadius="8"
+                        Padding="14,12"
+                        Background="#12808080"
+                        BorderBrush="#24808080"
+                        BorderThickness="1">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                            <StackPanel Spacing="4" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
+                                    <Ellipse x:Name="OAuthStatusDot"
+                                             Width="8" Height="8"
+                                             Fill="#94A3B8"
+                                             VerticalAlignment="Center" />
+                                    <TextBlock Text="模式 B · 独立 Google 账号"
+                                               FontSize="13.5"
+                                               FontWeight="SemiBold"
+                                               VerticalAlignment="Center" />
+                                </StackPanel>
+
+                                <TextBlock x:Name="OAuthStatusText"
+                                           Text="未登录（点击授权后可脱离 OpenCode 独立实时查询）"
+                                           FontSize="12"
+                                           Opacity="0.82"
+                                           TextWrapping="Wrap" />
+
+                                <TextBlock x:Name="OAuthTimeText"
+                                           IsVisible="False"
+                                           FontSize="11"
+                                           Opacity="0.58" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1"
+                                        Orientation="Horizontal"
+                                        Spacing="8"
+                                        VerticalAlignment="Center">
+                                <Button x:Name="OAuthSignInButton"
+                                        Classes="accent"
+                                        Content="使用 Google 账号登录"
+                                        Padding="12,6"
+                                        CornerRadius="6"
+                                        Click="OnOAuthSignInClick" />
+
+                                <Button x:Name="OAuthCancelButton"
+                                        Content="取消授权"
+                                        Padding="11,6"
+                                        CornerRadius="6"
+                                        IsVisible="False"
+                                        Click="OnOAuthCancelClick" />
+
+                                <Button x:Name="OAuthSignOutButton"
+                                        Content="退出登录"
+                                        Padding="11,6"
+                                        CornerRadius="6"
+                                        IsEnabled="False"
+                                        Click="OnOAuthSignOutClick" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock x:Name="OAuthMessageText"
+                                   IsVisible="False"
+                                   FontSize="11.5"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 高级选项（默认折叠） -->
+                <Expander IsExpanded="False"
+                          HorizontalAlignment="Stretch"
+                          Padding="12,10">
+                    <Expander.Header>
+                        <StackPanel Spacing="1">
+                            <TextBlock Text="高级选项"
+                                       FontSize="13"
+                                       FontWeight="SemiBold" />
+                            <TextBlock Text="Cloud Code 主机地址与自定义 OAuth Client 凭证"
+                                       FontSize="11.5"
+                                       Opacity="0.64" />
+                        </StackPanel>
+                    </Expander.Header>
+
+                    <StackPanel Spacing="8" Margin="0,6,0,2">
+                        <fa:SettingsExpander Header="Cloud Code 主机地址"
+                                             Description="默认使用 daily-cloudcode-pa，可下拉切换或手动输入">
+                            <fa:SettingsExpander.Footer>
+                                <fa:FAComboBox x:Name="AntigravityCloudEndpointInput"
+                                               IsEditable="True"
+                                               Width="320"
+                                               PlaceholderText="https://daily-cloudcode-pa.googleapis.com"
+                                               SelectionChanged="OnCloudEndpointSelectionChanged"
+                                               LostFocus="OnCloudEndpointLostFocus">
+                                    <x:String>https://daily-cloudcode-pa.googleapis.com</x:String>
+                                    <x:String>https://cloudcode-pa.googleapis.com</x:String>
+                                </fa:FAComboBox>
+                            </fa:SettingsExpander.Footer>
+                        </fa:SettingsExpander>
+
+                        <fa:SettingsExpander Header="OAuth Client ID"
+                                             Description="留空将自动探测本机 OpenCode Antigravity 插件内置配置">
+                            <fa:SettingsExpander.Footer>
+                                <TextBox x:Name="AntigravityOAuthClientIdInput"
+                                         Watermark="留空自动探测本机 OpenCode 插件"
+                                         Width="320"
+                                         TextChanged="OnTextSettingChanged" />
+                            </fa:SettingsExpander.Footer>
+                        </fa:SettingsExpander>
+
+                        <fa:SettingsExpander Header="OAuth Client Secret"
+                                             Description="留空自动探测；若手动填写将随普通插件设置明文保存于本地配置文件">
+                            <fa:SettingsExpander.Footer>
+                                <TextBox x:Name="AntigravityOAuthClientSecretInput"
+                                         PasswordChar="•"
+                                         Watermark="留空自动探测本机 OpenCode 插件"
+                                         Width="320"
+                                         TextChanged="OnTextSettingChanged" />
+                            </fa:SettingsExpander.Footer>
+                        </fa:SettingsExpander>
+                    </StackPanel>
+                </Expander>
+
+                <fa:SettingsExpander Header="开启 OpenCode 缓存回退"
+                                     Description="当实时通道不可达时，回退读取 OpenCode 缓存并标注缓存时间">
+                    <fa:SettingsExpander.Footer>
+                        <ToggleSwitch x:Name="AntigravityCacheFallbackSwitch"
+                                      OnContent="开启"
+                                      OffContent="关闭"
+                                      IsCheckedChanged="OnToggleSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="自定义 antigravity-accounts.json 路径"
+                                     Description="留空自动探测本机 OpenCode 配置目录中的账号缓存文件">
+                    <fa:SettingsExpander.Footer>
+                        <TextBox x:Name="AntigravityAccountsPathInput"
+                                 Watermark="留空自动探测 OpenCode 缓存路径"
+                                 Width="300"
+                                 TextChanged="OnTextSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+            </StackPanel>
+
+        </StackPanel>
+    </ScrollViewer>
+</ci:SettingsPageBase>

@@ -1,0 +1,10 @@
+{
+  "profiles": {
+    "ClassIsland": {
+      "commandName": "Executable",
+      "executablePath": "D:\\Programs\\ClassIsland\\ClassIsland.exe",
+      "commandLineArgs": "-epp \"$(TargetDir)\"",
+      "workingDirectory": "D:\\Programs\\ClassIsland"
+    }
+  }
+}

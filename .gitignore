@@ -1,0 +1,32 @@
+# Build outputs
+[Bb]in/
+[Oo]bj/
+[Cc]ipx/
+*.cipx
+
+# Visual Studio / Rider / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+*.userosscache
+
+# Test & coverage results
+TestResults/
+coverage*/
+*.trx
+*.coverage
+*.coveragexml
+
+# Local secrets & runtime state
+*.dat
+*.pfx
+*.snk
+Settings.json
+antigravity-oauth.dat
+
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini

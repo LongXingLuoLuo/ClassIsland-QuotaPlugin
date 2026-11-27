@@ -1,0 +1,10 @@
+<ci:ComponentBase xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ci="http://classisland.tech/schemas/xaml/core"
+                  xmlns:models="clr-namespace:ClassIsland.QuotaPlugin.Models"
+                  xmlns:controls="clr-namespace:ClassIsland.QuotaPlugin.Controls"
+                  x:TypeArguments="models:CodexComponentSettings"
+                  x:Class="ClassIsland.QuotaPlugin.Components.CodexQuotaComponent"
+                  VerticalAlignment="Center">
+    <controls:QuotaDisplayView x:Name="DisplayView" VerticalAlignment="Center" />
+</ci:ComponentBase>

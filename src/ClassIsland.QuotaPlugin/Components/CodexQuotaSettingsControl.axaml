@@ -1,0 +1,103 @@
+<ci:ComponentBase xmlns="https://github.com/avaloniaui"
+                  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                  xmlns:ci="http://classisland.tech/schemas/xaml/core"
+                  xmlns:fa="clr-namespace:FluentAvalonia.UI.Controls;assembly=FluentAvalonia"
+                  xmlns:models="clr-namespace:ClassIsland.QuotaPlugin.Models"
+                  x:TypeArguments="models:CodexComponentSettings"
+                  x:Class="ClassIsland.QuotaPlugin.Components.CodexQuotaSettingsControl">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="8" Margin="0,4">
+            <TextBlock Text="外观与口径"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Opacity="0.82"
+                       Margin="2,2,0,2" />
+
+            <fa:SettingsExpander Header="显示样式"
+                                 Description="选择顶栏额度组件的视觉呈现形态">
+                <fa:SettingsExpander.Footer>
+                    <ComboBox x:Name="StyleComboBox"
+                              MinWidth="156"
+                              SelectionChanged="OnStyleSelectionChanged">
+                        <ComboBoxItem Content="环形仪表盘" Tag="Ring" />
+                        <ComboBoxItem Content="能量胶囊条" Tag="Pill" />
+                        <ComboBoxItem Content="语义色徽章" Tag="Badge" />
+                        <ComboBoxItem Content="双行微排版" Tag="Stack" />
+                        <ComboBoxItem Content="极简纯数字" Tag="Minimal" />
+                    </ComboBox>
+                </fa:SettingsExpander.Footer>
+            </fa:SettingsExpander>
+
+            <fa:SettingsExpander Header="百分比口径"
+                                 Description="切换展示剩余可用比例或当前已用比例">
+                <fa:SettingsExpander.Footer>
+                    <ComboBox x:Name="PercentModeComboBox"
+                              MinWidth="156"
+                              SelectionChanged="OnPercentModeSelectionChanged">
+                        <ComboBoxItem Content="剩余百分比" Tag="Remaining" />
+                        <ComboBoxItem Content="已用百分比" Tag="Used" />
+                    </ComboBox>
+                </fa:SettingsExpander.Footer>
+            </fa:SettingsExpander>
+
+            <fa:SettingsExpander Header="优先展示窗口"
+                                 Description="自动模式在同时存在 5h/7d 时固定先展示 5h，无 5h 时自动展示 7d">
+                <fa:SettingsExpander.Footer>
+                    <ComboBox x:Name="WindowComboBox"
+                              MinWidth="156"
+                              SelectionChanged="OnWindowSelectionChanged">
+                        <ComboBoxItem Content="自动（5h 优先）" Tag="Auto" />
+                        <ComboBoxItem Content="5 小时窗口" Tag="FiveHour" />
+                        <ComboBoxItem Content="7 天窗口" Tag="SevenDay" />
+                    </ComboBox>
+                </fa:SettingsExpander.Footer>
+            </fa:SettingsExpander>
+
+            <TextBlock Text="显示元素"
+                       FontSize="13"
+                       FontWeight="SemiBold"
+                       Opacity="0.82"
+                       Margin="2,8,0,2" />
+
+            <fa:SettingsExpander Header="显示平台图标"
+                                 Description="在组件左侧展示极简 Codex 矢量图标">
+                <fa:SettingsExpander.Footer>
+                    <ToggleSwitch x:Name="ShowLabelSwitch"
+                                  OnContent="开"
+                                  OffContent="关"
+                                  IsCheckedChanged="OnToggleChanged" />
+                </fa:SettingsExpander.Footer>
+            </fa:SettingsExpander>
+
+            <fa:SettingsExpander Header="显示次窗口指标"
+                                 Description="同时展示另一时间窗口的百分比">
+                <fa:SettingsExpander.Footer>
+                    <ToggleSwitch x:Name="ShowSecondarySwitch"
+                                  OnContent="开"
+                                  OffContent="关"
+                                  IsCheckedChanged="OnToggleChanged" />
+                </fa:SettingsExpander.Footer>
+            </fa:SettingsExpander>
+
+            <fa:SettingsExpander Header="显示重置倒计时"
+                                 Description="展示主窗口距离下次重置的剩余时间">
+                <fa:SettingsExpander.Footer>
+                    <ToggleSwitch x:Name="ShowCountdownSwitch"
+                                  OnContent="开"
+                                  OffContent="关"
+                                  IsCheckedChanged="OnToggleChanged" />
+                </fa:SettingsExpander.Footer>
+            </fa:SettingsExpander>
+
+            <fa:SettingsExpander Header="紧凑模式"
+                                 Description="保留双图形，仅显示主窗口百分比；点击仍可查看完整详情">
+                <fa:SettingsExpander.Footer>
+                    <ToggleSwitch x:Name="CompactModeSwitch"
+                                  OnContent="开"
+                                  OffContent="关"
+                                  IsCheckedChanged="OnToggleChanged" />
+                </fa:SettingsExpander.Footer>
+            </fa:SettingsExpander>
+        </StackPanel>
+    </ScrollViewer>
+</ci:ComponentBase>
