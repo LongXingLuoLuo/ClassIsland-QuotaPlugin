@@ -22,6 +22,13 @@
         <Style Selector="Border.quota-trigger:pointerover">
             <Setter Property="Background" Value="{DynamicResource QuotaHoverBrush}" />
         </Style>
+        <Style Selector="TextBlock.quota-cd-line">
+            <Setter Property="FontSize" Value="9" />
+            <Setter Property="LineHeight" Value="10.5" />
+            <Setter Property="FontWeight" Value="Medium" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
     </UserControl.Styles>
 
     <Border x:Name="RootTrigger"
@@ -87,11 +94,15 @@
                     </TextBlock>
                 </StackPanel>
 
-                <TextBlock x:Name="RingCountdownText"
-                           FontSize="10.5"
-                           Opacity="0.56"
-                           VerticalAlignment="Center"
-                           IsVisible="False" />
+                <StackPanel x:Name="RingCountdownColumn"
+                            Orientation="Vertical"
+                            Spacing="0.5"
+                            Margin="1,0,0,0"
+                            VerticalAlignment="Center"
+                            IsVisible="False">
+                    <TextBlock x:Name="RingCountdownTopText" Classes="quota-cd-line" IsVisible="False" />
+                    <TextBlock x:Name="RingCountdownBottomText" Classes="quota-cd-line" IsVisible="False" />
+                </StackPanel>
             </StackPanel>
 
             <!-- 样式 2：Pill（双轨 / 单轨能量胶囊条） -->
@@ -144,11 +155,15 @@
                         </TextBlock>
                     </StackPanel>
 
-                    <TextBlock x:Name="PillCountdownText"
-                               FontSize="10"
-                               Opacity="0.56"
-                               VerticalAlignment="Center"
-                               IsVisible="False" />
+                    <StackPanel x:Name="PillCountdownColumn"
+                                Orientation="Vertical"
+                                Spacing="0.5"
+                                Margin="0.5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsVisible="False">
+                        <TextBlock x:Name="PillCountdownTopText" Classes="quota-cd-line" IsVisible="False" />
+                        <TextBlock x:Name="PillCountdownBottomText" Classes="quota-cd-line" IsVisible="False" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
@@ -198,76 +213,77 @@
                         </TextBlock>
                     </StackPanel>
 
-                    <TextBlock x:Name="BadgeCountdownText"
-                               FontSize="10"
-                               Opacity="0.64"
-                               VerticalAlignment="Center"
-                               IsVisible="False" />
+                    <StackPanel x:Name="BadgeCountdownColumn"
+                                Orientation="Vertical"
+                                Spacing="0.5"
+                                Margin="0.5,0,0,0"
+                                VerticalAlignment="Center"
+                                IsVisible="False">
+                        <TextBlock x:Name="BadgeCountdownTopText" Classes="quota-cd-line" IsVisible="False" />
+                        <TextBlock x:Name="BadgeCountdownBottomText" Classes="quota-cd-line" IsVisible="False" />
+                    </StackPanel>
                 </StackPanel>
             </Border>
 
-            <!-- 样式 4：Stack（双行微排版） -->
-            <StackPanel x:Name="StackPanelRoot"
+            <!-- 样式 4：Stack（双行微排版 + 右侧一列双行倒计时） -->
+            <StackPanel x:Name="StackStyleHost"
                         IsVisible="False"
-                        Spacing="2.5"
-                        MinWidth="66"
+                        Orientation="Horizontal"
+                        Spacing="5.5"
                         VerticalAlignment="Center">
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                    <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
-                        <Ellipse x:Name="StackCachedDot"
-                                 Width="4.5" Height="4.5"
-                                 VerticalAlignment="Center"
-                                 IsVisible="False" />
-                        <Path x:Name="StackProviderIcon"
-                              Width="12" Height="12"
-                              Stretch="Uniform"
-                              Opacity="0.88"
-                              VerticalAlignment="Center" />
-                    </StackPanel>
-                    <TextBlock Grid.Column="1"
-                               x:Name="StackPrimaryText"
-                               VerticalAlignment="Center">
-                        <Run x:Name="StackPrimaryNumberRun" Text="--" FontSize="12" FontWeight="Bold" /><Run x:Name="StackPrimaryPercentRun" Text="" FontSize="9" FontWeight="SemiBold" />
-                    </TextBlock>
-                </Grid>
+                <StackPanel x:Name="StackPanelRoot"
+                            Spacing="2.5"
+                            MinWidth="66"
+                            VerticalAlignment="Center">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <StackPanel Orientation="Horizontal" Spacing="3.5" VerticalAlignment="Center">
+                            <Ellipse x:Name="StackCachedDot"
+                                     Width="4.5" Height="4.5"
+                                     VerticalAlignment="Center"
+                                     IsVisible="False" />
+                            <Path x:Name="StackProviderIcon"
+                                  Width="12" Height="12"
+                                  Stretch="Uniform"
+                                  Opacity="0.88"
+                                  VerticalAlignment="Center" />
+                        </StackPanel>
+                        <TextBlock Grid.Column="1"
+                                   x:Name="StackPrimaryText"
+                                   VerticalAlignment="Center">
+                            <Run x:Name="StackPrimaryNumberRun" Text="--" FontSize="12" FontWeight="Bold" /><Run x:Name="StackPrimaryPercentRun" Text="" FontSize="9" FontWeight="SemiBold" />
+                        </TextBlock>
+                    </Grid>
 
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
-                    <StackPanel Spacing="1.5" VerticalAlignment="Center">
-                        <controls:BarProgressControl x:Name="StackPrimaryBar"
-                                                     Height="3"
-                                                     MinWidth="30"
-                                                     HorizontalAlignment="Stretch" />
-                        <controls:BarProgressControl x:Name="StackSecondaryBar"
-                                                     Height="2"
-                                                     MinWidth="30"
-                                                     HorizontalAlignment="Stretch"
-                                                     IsVisible="False" />
-                    </StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="5">
+                        <StackPanel Spacing="1.5" VerticalAlignment="Center">
+                            <controls:BarProgressControl x:Name="StackPrimaryBar"
+                                                         Height="3"
+                                                         MinWidth="30"
+                                                         HorizontalAlignment="Stretch" />
+                            <controls:BarProgressControl x:Name="StackSecondaryBar"
+                                                         Height="2"
+                                                         MinWidth="30"
+                                                         HorizontalAlignment="Stretch"
+                                                         IsVisible="False" />
+                        </StackPanel>
 
-                    <StackPanel Grid.Column="1"
-                                x:Name="StackSubGroup"
-                                Orientation="Horizontal"
-                                Spacing="2.5"
-                                VerticalAlignment="Center"
-                                IsVisible="False">
-                        <TextBlock x:Name="StackSecondaryText"
+                        <TextBlock Grid.Column="1"
+                                   x:Name="StackSecondaryText"
                                    VerticalAlignment="Center"
                                    IsVisible="False">
                             <Run x:Name="StackSecondaryNumberRun" Text="" FontSize="10" FontWeight="SemiBold" /><Run x:Name="StackSecondaryPercentRun" Text="" FontSize="8" FontWeight="Medium" />
                         </TextBlock>
-                        <TextBlock x:Name="StackCountdownSep"
-                                   Text="·"
-                                   FontSize="9"
-                                   Opacity="0.42"
-                                   VerticalAlignment="Center"
-                                   IsVisible="False" />
-                        <TextBlock x:Name="StackCountdownText"
-                                   FontSize="9.5"
-                                   Opacity="0.58"
-                                   VerticalAlignment="Center"
-                                   IsVisible="False" />
-                    </StackPanel>
-                </Grid>
+                    </Grid>
+                </StackPanel>
+
+                <StackPanel x:Name="StackCountdownColumn"
+                            Orientation="Vertical"
+                            Spacing="0.5"
+                            VerticalAlignment="Center"
+                            IsVisible="False">
+                    <TextBlock x:Name="StackCountdownTopText" Classes="quota-cd-line" IsVisible="False" />
+                    <TextBlock x:Name="StackCountdownBottomText" Classes="quota-cd-line" IsVisible="False" />
+                </StackPanel>
             </StackPanel>
 
             <!-- 样式 5：Minimal（极简纯数字） -->
@@ -314,11 +330,15 @@
                     </TextBlock>
                 </StackPanel>
 
-                <TextBlock x:Name="MinimalCountdownText"
-                           FontSize="10.5"
-                           Opacity="0.56"
-                           VerticalAlignment="Center"
-                           IsVisible="False" />
+                <StackPanel x:Name="MinimalCountdownColumn"
+                            Orientation="Vertical"
+                            Spacing="0.5"
+                            Margin="1,0,0,0"
+                            VerticalAlignment="Center"
+                            IsVisible="False">
+                    <TextBlock x:Name="MinimalCountdownTopText" Classes="quota-cd-line" IsVisible="False" />
+                    <TextBlock x:Name="MinimalCountdownBottomText" Classes="quota-cd-line" IsVisible="False" />
+                </StackPanel>
             </StackPanel>
         </Panel>
     </Border>

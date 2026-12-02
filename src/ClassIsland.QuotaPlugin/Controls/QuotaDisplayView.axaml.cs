@@ -10,6 +10,17 @@ namespace ClassIsland.QuotaPlugin.Controls;
 
 public partial class QuotaDisplayView : UserControl
 {
+    private readonly record struct CountdownColumnState(
+        string? TopText,
+        IBrush? TopBrush,
+        string? BottomText,
+        IBrush? BottomBrush)
+    {
+        public bool HasTop => !string.IsNullOrWhiteSpace(TopText);
+        public bool HasBottom => !string.IsNullOrWhiteSpace(BottomText);
+        public bool IsVisible => HasTop || HasBottom;
+    }
+
     private static readonly IBrush LightHoverBrush = new SolidColorBrush(Color.FromArgb(18, 15, 23, 42));
     private static readonly IBrush DarkHoverBrush = new SolidColorBrush(Color.FromArgb(24, 255, 255, 255));
     private static readonly IBrush LightCachedStroke = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255));
@@ -103,11 +114,9 @@ public partial class QuotaDisplayView : UserControl
 
         var primaryPercent = primary?.GetDisplayPercent(mode);
         var secondaryPercent = secondary?.GetDisplayPercent(mode);
-        var countdownText = primary?.FormatCountdown();
 
         var showDualVisual = showSecondary && secondary is not null && secondaryPercent.HasValue;
         var showSecondaryText = !compact && showDualVisual;
-        var showCountdownEffective = showCountdown && !compact && !string.IsNullOrEmpty(countdownText);
 
         var primaryHealth = primary?.GetHealthLevel(warn, crit) ?? QuotaHealthLevel.Unknown;
         var secondaryHealth = secondary?.GetHealthLevel(warn, crit) ?? QuotaHealthLevel.Unknown;
@@ -117,6 +126,13 @@ public partial class QuotaDisplayView : UserControl
         var secondaryIsWeekly = QuotaVisualHelper.IsWeeklyMetric(secondary) || (!primaryIsWeekly && secondary is not null);
         var primaryPalette = QuotaVisualHelper.GetPalette(primaryHealth, status, isLight, isSecondaryAccent: primaryIsWeekly);
         var secondaryPalette = QuotaVisualHelper.GetPalette(secondaryHealth, status, isLight, isSecondaryAccent: secondaryIsWeekly);
+
+        var countdownColumn = ResolveCountdownColumn(
+            primary,
+            secondary,
+            primaryPalette,
+            secondaryPalette,
+            showCountdown);
 
         var badgeHealth = showDualVisual
             ? QuotaVisualHelper.CombineWorstHealth(primaryHealth, secondaryHealth)
@@ -135,59 +151,157 @@ public partial class QuotaDisplayView : UserControl
         RingPanel.IsVisible = style == QuotaDisplayStyle.Ring;
         PillPanel.IsVisible = style == QuotaDisplayStyle.Pill;
         BadgePanel.IsVisible = style == QuotaDisplayStyle.Badge;
-        StackPanelRoot.IsVisible = style == QuotaDisplayStyle.Stack;
+        StackStyleHost.IsVisible = style == QuotaDisplayStyle.Stack;
         MinimalPanel.IsVisible = style == QuotaDisplayStyle.Minimal;
 
         switch (style)
         {
             case QuotaDisplayStyle.Ring:
                 UpdateRingStyle(
-                    primaryPercent, secondaryPercent, countdownText, iconGeometry, iconBrush,
+                    primaryPercent, secondaryPercent, countdownColumn, iconGeometry, iconBrush,
                     primaryPalette, secondaryPalette, secondaryTrackBrush, cachedDotBrush,
                     isLight, isCached, isUnavailable, compact,
-                    showLabel, showDualVisual, showSecondaryText, showCountdownEffective);
+                    showLabel, showDualVisual, showSecondaryText);
                 break;
 
             case QuotaDisplayStyle.Pill:
                 UpdatePillStyle(
-                    primaryPercent, secondaryPercent, countdownText, iconGeometry, iconBrush,
+                    primaryPercent, secondaryPercent, countdownColumn, iconGeometry, iconBrush,
                     primaryPalette, secondaryPalette, secondaryTrackBrush, cachedDotBrush,
                     isLight, isCached, compact,
-                    showLabel, showDualVisual, showSecondaryText, showCountdownEffective);
+                    showLabel, showDualVisual, showSecondaryText);
                 break;
 
             case QuotaDisplayStyle.Badge:
                 UpdateBadgeStyle(
-                    primaryPercent, secondaryPercent, countdownText, iconGeometry, iconBrush,
+                    primaryPercent, secondaryPercent, countdownColumn, iconGeometry, iconBrush,
                     primaryPalette, secondaryPalette, badgeContainerPalette, cachedDotBrush,
-                    isCached, compact,
-                    showLabel, showDualVisual, showSecondaryText, showCountdownEffective);
+                    isLight, isCached, compact,
+                    showLabel, showDualVisual, showSecondaryText);
                 break;
 
             case QuotaDisplayStyle.Stack:
                 UpdateStackStyle(
-                    primaryPercent, secondaryPercent, countdownText, iconGeometry, iconBrush,
+                    primaryPercent, secondaryPercent, countdownColumn, iconGeometry, iconBrush,
                     primaryPalette, secondaryPalette, secondaryTrackBrush, cachedDotBrush,
-                    isCached, compact,
-                    showLabel, showDualVisual, showSecondaryText, showCountdownEffective);
+                    isLight, isCached, compact,
+                    showLabel, showDualVisual, showSecondaryText);
                 break;
 
             case QuotaDisplayStyle.Minimal:
                 UpdateMinimalStyle(
-                    primaryPercent, secondaryPercent, countdownText, iconGeometry, iconBrush,
+                    primaryPercent, secondaryPercent, countdownColumn, iconGeometry, iconBrush,
                     primaryPalette, secondaryPalette, cachedDotBrush,
-                    isCached, compact,
-                    showLabel, showDualVisual, showSecondaryText, showCountdownEffective);
+                    isLight, isCached, compact,
+                    showLabel, showDualVisual, showSecondaryText);
                 break;
         }
 
         SyncDetailCards();
     }
 
+    private static CountdownColumnState ResolveCountdownColumn(
+        QuotaMetric? primary,
+        QuotaMetric? secondary,
+        QuotaSemanticPalette primaryPalette,
+        QuotaSemanticPalette secondaryPalette,
+        bool showCountdown)
+    {
+        if (!showCountdown)
+            return default;
+
+        var primaryIs5h = QuotaVisualHelper.IsFiveHourMetric(primary);
+        var secondaryIs5h = QuotaVisualHelper.IsFiveHourMetric(secondary);
+        var primaryIs7d = QuotaVisualHelper.IsWeeklyMetric(primary);
+        var secondaryIs7d = QuotaVisualHelper.IsWeeklyMetric(secondary);
+
+        if (primaryIs5h || secondaryIs5h || primaryIs7d || secondaryIs7d)
+        {
+            // 上行固定为 5h 刷新时间，下行固定为 7d 刷新时间，各自呼应所属窗口语义色
+            string? topText = null;
+            IBrush? topBrush = null;
+            if (primaryIs5h)
+            {
+                topText = primary?.FormatCountdown();
+                topBrush = primaryPalette.Accent;
+            }
+            else if (secondaryIs5h)
+            {
+                topText = secondary?.FormatCountdown();
+                topBrush = secondaryPalette.Accent;
+            }
+
+            string? bottomText = null;
+            IBrush? bottomBrush = null;
+            if (primaryIs7d)
+            {
+                bottomText = primary?.FormatCountdown();
+                bottomBrush = primaryPalette.Accent;
+            }
+            else if (secondaryIs7d)
+            {
+                bottomText = secondary?.FormatCountdown();
+                bottomBrush = secondaryPalette.Accent;
+            }
+
+            return new CountdownColumnState(topText, topBrush, bottomText, bottomBrush);
+        }
+
+        // 无周期标识的降级兜底：上行主指标，下行次指标
+        return new CountdownColumnState(
+            primary?.FormatCountdown(),
+            primaryPalette.Accent,
+            secondary?.FormatCountdown(),
+            secondaryPalette.Accent);
+    }
+
+    private static void ApplyCountdownColumn(
+        StackPanel column,
+        TextBlock topBlock,
+        TextBlock bottomBlock,
+        CountdownColumnState state,
+        bool compact,
+        bool isLight)
+    {
+        column.IsVisible = state.IsVisible;
+        if (!state.IsVisible)
+        {
+            topBlock.IsVisible = false;
+            bottomBlock.IsVisible = false;
+            return;
+        }
+
+        var fontSize = compact ? 9d : 9.5d;
+        var lineHeight = compact ? 10.5d : 11d;
+        var opacity = isLight ? 0.86d : 0.82d;
+
+        topBlock.IsVisible = state.HasTop;
+        if (state.HasTop)
+        {
+            topBlock.Text = state.TopText;
+            topBlock.FontSize = fontSize;
+            topBlock.LineHeight = lineHeight;
+            topBlock.Opacity = opacity;
+            if (state.TopBrush is not null)
+                topBlock.Foreground = state.TopBrush;
+        }
+
+        bottomBlock.IsVisible = state.HasBottom;
+        if (state.HasBottom)
+        {
+            bottomBlock.Text = state.BottomText;
+            bottomBlock.FontSize = fontSize;
+            bottomBlock.LineHeight = lineHeight;
+            bottomBlock.Opacity = opacity;
+            if (state.BottomBrush is not null)
+                bottomBlock.Foreground = state.BottomBrush;
+        }
+    }
+
     private void UpdateRingStyle(
         double? primaryPercent,
         double? secondaryPercent,
-        string? countdownText,
+        CountdownColumnState countdownColumn,
         Geometry iconGeometry,
         IBrush iconBrush,
         QuotaSemanticPalette primaryPalette,
@@ -200,8 +314,7 @@ public partial class QuotaDisplayView : UserControl
         bool compact,
         bool showIcon,
         bool showDualVisual,
-        bool showSecondaryText,
-        bool showCountdown)
+        bool showSecondaryText)
     {
         // 单环与双环保持完全一致的外径：正常 22px，紧凑 21px
         var ringSize = compact ? 21d : 22d;
@@ -250,14 +363,13 @@ public partial class QuotaDisplayView : UserControl
             percentSize: 9.5d,
             secondaryPalette);
 
-        RingCountdownText.IsVisible = showCountdown;
-        RingCountdownText.Text = countdownText ?? "";
+        ApplyCountdownColumn(RingCountdownColumn, RingCountdownTopText, RingCountdownBottomText, countdownColumn, compact, isLight);
     }
 
     private void UpdatePillStyle(
         double? primaryPercent,
         double? secondaryPercent,
-        string? countdownText,
+        CountdownColumnState countdownColumn,
         Geometry iconGeometry,
         IBrush iconBrush,
         QuotaSemanticPalette primaryPalette,
@@ -269,8 +381,7 @@ public partial class QuotaDisplayView : UserControl
         bool compact,
         bool showIcon,
         bool showDualVisual,
-        bool showSecondaryText,
-        bool showCountdown)
+        bool showSecondaryText)
     {
         PillPanel.Padding = compact ? new Thickness(6, 2) : new Thickness(8, 3);
         PillPanel.Background = QuotaVisualHelper.GetPillSurface(isLight);
@@ -319,26 +430,25 @@ public partial class QuotaDisplayView : UserControl
             percentSize: 9d,
             secondaryPalette);
 
-        PillCountdownText.IsVisible = showCountdown;
-        PillCountdownText.Text = countdownText ?? "";
+        ApplyCountdownColumn(PillCountdownColumn, PillCountdownTopText, PillCountdownBottomText, countdownColumn, compact, isLight);
     }
 
     private void UpdateBadgeStyle(
         double? primaryPercent,
         double? secondaryPercent,
-        string? countdownText,
+        CountdownColumnState countdownColumn,
         Geometry iconGeometry,
         IBrush iconBrush,
         QuotaSemanticPalette primaryPalette,
         QuotaSemanticPalette secondaryPalette,
         QuotaSemanticPalette containerPalette,
         IBrush cachedDotBrush,
+        bool isLight,
         bool isCached,
         bool compact,
         bool showIcon,
         bool showDualVisual,
-        bool showSecondaryText,
-        bool showCountdown)
+        bool showSecondaryText)
     {
         BadgePanel.Padding = compact ? new Thickness(6, 2) : new Thickness(7.5, 2.5);
         BadgePanel.Background = containerPalette.BadgeFill;
@@ -370,27 +480,27 @@ public partial class QuotaDisplayView : UserControl
             percentSize: 9d,
             secondaryPalette);
 
-        BadgeCountdownText.IsVisible = showCountdown;
-        BadgeCountdownText.Text = countdownText ?? "";
+        ApplyCountdownColumn(BadgeCountdownColumn, BadgeCountdownTopText, BadgeCountdownBottomText, countdownColumn, compact, isLight);
     }
 
     private void UpdateStackStyle(
         double? primaryPercent,
         double? secondaryPercent,
-        string? countdownText,
+        CountdownColumnState countdownColumn,
         Geometry iconGeometry,
         IBrush iconBrush,
         QuotaSemanticPalette primaryPalette,
         QuotaSemanticPalette secondaryPalette,
         IBrush secondaryTrackBrush,
         IBrush cachedDotBrush,
+        bool isLight,
         bool isCached,
         bool compact,
         bool showIcon,
         bool showDualVisual,
-        bool showSecondaryText,
-        bool showCountdown)
+        bool showSecondaryText)
     {
+        StackStyleHost.Spacing = compact ? 4.5d : 5.5d;
         StackPanelRoot.MinWidth = compact ? 52d : 68d;
         StackCachedDot.IsVisible = isCached;
         StackCachedDot.Fill = cachedDotBrush;
@@ -416,9 +526,6 @@ public partial class QuotaDisplayView : UserControl
         StackSecondaryBar.TrackBrush = secondaryTrackBrush;
         StackSecondaryBar.FillBrush = secondaryPalette.Accent;
 
-        var showSubGroup = !compact && (showSecondaryText || showCountdown);
-        StackSubGroup.IsVisible = showSubGroup;
-
         StackSecondaryText.IsVisible = showSecondaryText;
         SetPercentRuns(
             StackSecondaryNumberRun,
@@ -428,26 +535,24 @@ public partial class QuotaDisplayView : UserControl
             percentSize: 8d,
             secondaryPalette);
 
-        StackCountdownSep.IsVisible = showSecondaryText && showCountdown;
-        StackCountdownText.IsVisible = showCountdown;
-        StackCountdownText.Text = countdownText ?? "";
+        ApplyCountdownColumn(StackCountdownColumn, StackCountdownTopText, StackCountdownBottomText, countdownColumn, compact, isLight);
     }
 
     private void UpdateMinimalStyle(
         double? primaryPercent,
         double? secondaryPercent,
-        string? countdownText,
+        CountdownColumnState countdownColumn,
         Geometry iconGeometry,
         IBrush iconBrush,
         QuotaSemanticPalette primaryPalette,
         QuotaSemanticPalette secondaryPalette,
         IBrush cachedDotBrush,
+        bool isLight,
         bool isCached,
         bool compact,
         bool showIcon,
         bool showDualVisual,
-        bool showSecondaryText,
-        bool showCountdown)
+        bool showSecondaryText)
     {
         MinimalPanel.Spacing = compact ? 4d : 5d;
         MinimalPrimaryDot.Fill = isCached && !showDualVisual ? cachedDotBrush : primaryPalette.Accent;
@@ -475,8 +580,7 @@ public partial class QuotaDisplayView : UserControl
             percentSize: 9.5d,
             secondaryPalette);
 
-        MinimalCountdownText.IsVisible = showCountdown;
-        MinimalCountdownText.Text = countdownText ?? "";
+        ApplyCountdownColumn(MinimalCountdownColumn, MinimalCountdownTopText, MinimalCountdownBottomText, countdownColumn, compact, isLight);
     }
 
     private static void SetPercentRuns(
@@ -518,19 +622,24 @@ public partial class QuotaDisplayView : UserControl
         var tnum = QuotaVisualHelper.CreateTabularFigures();
         RingPrimaryText.FontFeatures = tnum;
         RingSecondaryText.FontFeatures = tnum;
-        RingCountdownText.FontFeatures = tnum;
+        RingCountdownTopText.FontFeatures = tnum;
+        RingCountdownBottomText.FontFeatures = tnum;
         PillPrimaryText.FontFeatures = tnum;
         PillSecondaryText.FontFeatures = tnum;
-        PillCountdownText.FontFeatures = tnum;
+        PillCountdownTopText.FontFeatures = tnum;
+        PillCountdownBottomText.FontFeatures = tnum;
         BadgePrimaryText.FontFeatures = tnum;
         BadgeSecondaryText.FontFeatures = tnum;
-        BadgeCountdownText.FontFeatures = tnum;
+        BadgeCountdownTopText.FontFeatures = tnum;
+        BadgeCountdownBottomText.FontFeatures = tnum;
         StackPrimaryText.FontFeatures = tnum;
         StackSecondaryText.FontFeatures = tnum;
-        StackCountdownText.FontFeatures = tnum;
+        StackCountdownTopText.FontFeatures = tnum;
+        StackCountdownBottomText.FontFeatures = tnum;
         MinimalPrimaryText.FontFeatures = tnum;
         MinimalSecondaryText.FontFeatures = tnum;
-        MinimalCountdownText.FontFeatures = tnum;
+        MinimalCountdownTopText.FontFeatures = tnum;
+        MinimalCountdownBottomText.FontFeatures = tnum;
     }
 
     private void OnRootPointerEntered(object? sender, PointerEventArgs e)

@@ -2,6 +2,6 @@ id: lxll.quota-monitor
 name: AI Quota Monitor
 apiVersion: 2.1.0.1
 entranceAssembly: ClassIsland.QuotaPlugin.dll
-version: 0.1.4.0
+version: 0.1.5.0
 author: LXLL
 description: 在 ClassIsland 顶栏实时显示 Codex 与 Antigravity 剩余额度，支持多样式切换与统一 Provider 扩展。

@@ -80,7 +80,7 @@
             </fa:SettingsExpander>
 
             <fa:SettingsExpander Header="显示重置倒计时"
-                                 Description="展示主窗口距离下次重置的剩余时间">
+                                 Description="以一列双行展示 5h（上）与 7d（下）刷新倒计时，紧凑模式下同样生效">
                 <fa:SettingsExpander.Footer>
                     <ToggleSwitch x:Name="ShowCountdownSwitch"
                                   OnContent="开"
@@ -90,7 +90,7 @@
             </fa:SettingsExpander>
 
             <fa:SettingsExpander Header="紧凑模式"
-                                 Description="保留双图形，仅显示主窗口百分比；点击仍可查看完整详情">
+                                 Description="保留双图形与主窗口百分比；开启倒计时时以一列双行展示 5h（上）/ 7d（下）刷新时间">
                 <fa:SettingsExpander.Footer>
                     <ToggleSwitch x:Name="CompactModeSwitch"
                                   OnContent="开"
