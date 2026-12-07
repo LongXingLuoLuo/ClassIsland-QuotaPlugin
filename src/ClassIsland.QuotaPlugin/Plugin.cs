@@ -31,9 +31,8 @@ public sealed class Plugin : PluginBase
         }
 
         services.AddSingleton(_ => new PluginSettingsService(PluginConfigFolder));
-        services.AddSingleton(_ => new AntigravityOAuthService(PluginConfigFolder));
         services.AddSingleton<IQuotaProvider, CodexQuotaProvider>();
-        services.AddSingleton<IQuotaProvider, AntigravityQuotaProvider>();
+        services.AddSingleton<IQuotaProvider>(_ => new AntigravityQuotaProvider(new AntigravityLocalCacheStore(PluginConfigFolder)));
         services.AddSingleton<QuotaCoordinatorService>();
         services.AddHostedService<QuotaStartupService>();
         services.AddComponent<CodexQuotaComponent, CodexQuotaSettingsControl>();
@@ -42,8 +41,8 @@ public sealed class Plugin : PluginBase
     }
 }
 
-internal sealed class QuotaStartupService(QuotaCoordinatorService coordinator, PluginSettingsService settings, AntigravityOAuthService oauth) : IHostedService
+internal sealed class QuotaStartupService(QuotaCoordinatorService coordinator, PluginSettingsService settings) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-    public Task StopAsync(CancellationToken cancellationToken) { coordinator.Dispose(); settings.Dispose(); oauth.Dispose(); return Task.CompletedTask; }
+    public Task StopAsync(CancellationToken cancellationToken) { coordinator.Dispose(); settings.Dispose(); return Task.CompletedTask; }
 }

@@ -1,4 +1,5 @@
 # AI Quota Monitor
 
-ClassIsland 额度监控插件。当前阶段提供 Codex 额度读取、设置保存和通用轮询服务；Antigravity 与界面将在后续实现。
-优先使用本机 Codex app-server，失败时可选择只读本机 Codex 凭证以查询额度；插件不会保存或记录凭证。
+ClassIsland 额度监控插件，支持 Codex 与 Antigravity 额度显示和设置保存。
+Codex 优先使用本机 app-server，失败时可选择只读本机凭证查询额度。
+Antigravity 依次读取本机 language_server RPC、官方 `agy usage --json`，最后只读插件自有的脱敏快照缓存。自动刷新默认分别为 180 秒和 600 秒；手动立即刷新跳过冷却。

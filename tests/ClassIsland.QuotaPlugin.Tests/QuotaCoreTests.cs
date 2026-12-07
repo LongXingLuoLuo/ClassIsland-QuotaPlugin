@@ -34,6 +34,52 @@ public class QuotaCoreTests
         await Task.WhenAll(tasks);
         Assert.Equal(1, provider.Calls); Assert.Equal(1, count); Assert.NotNull(coordinator.GetSnapshot("test"));
     }
+    [Fact]
+    public async Task CoordinatorUsesProviderIntervalAndForwardsManualForce()
+    {
+        var directory = Path.Combine(Path.GetTempPath(), "quota-coordinator-" + Guid.NewGuid());
+        try
+        {
+            using var settings = new PluginSettingsService(directory);
+            var now = DateTimeOffset.UtcNow;
+            var provider = new ScheduledProvider();
+            using var coordinator = new QuotaCoordinatorService(new[] { provider }, settings, () => now);
+            await coordinator.RefreshProviderAsync("scheduled");
+            var initial = provider.Calls;
+            now = now.AddSeconds(120);
+            await coordinator.RefreshProviderAsync("scheduled");
+            Assert.Equal(initial, provider.Calls);
+            now = now.AddSeconds(60);
+            await coordinator.RefreshProviderAsync("scheduled");
+            Assert.Equal(initial + 1, provider.Calls);
+            Assert.False(provider.Forced);
+            await coordinator.RefreshProviderAsync("scheduled", true);
+            Assert.Equal(initial + 2, provider.Calls);
+            Assert.True(provider.Forced);
+            settings.Settings.AntigravityLocalServiceIntervalSeconds = 60;
+            now = now.AddSeconds(60);
+            await coordinator.RefreshProviderAsync("scheduled");
+            Assert.Equal(initial + 3, provider.Calls);
+            Assert.False(provider.Forced);
+        }
+        finally { if (Directory.Exists(directory)) Directory.Delete(directory, true); }
+    }
+    private sealed class ScheduledProvider : IQuotaProvider
+    {
+        public int Calls;
+        public bool Forced;
+        public string ProviderId => "scheduled";
+        public string DisplayName => "scheduled";
+        public string ShortTag => "S";
+        public TimeSpan GetRefreshInterval(PluginSettings settings, QuotaSnapshot? lastSnapshot) => TimeSpan.FromSeconds(settings.AntigravityLocalServiceIntervalSeconds);
+        public Task<QuotaSnapshot> FetchAsync(PluginSettings settings, CancellationToken ct) => FetchAsync(settings, false, ct);
+        public Task<QuotaSnapshot> FetchAsync(PluginSettings settings, bool force, CancellationToken ct)
+        {
+            Calls++; Forced = force;
+            return Task.FromResult(new QuotaSnapshot(ProviderId, DisplayName, ShortTag, QuotaFetchStatus.Ok,
+                "", null, null, Array.Empty<QuotaMetric>(), null, null, DateTimeOffset.UtcNow, null, null));
+        }
+    }
     private sealed class FakeProvider : IQuotaProvider
     {
         public int Calls;

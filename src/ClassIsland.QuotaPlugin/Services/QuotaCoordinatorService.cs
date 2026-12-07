@@ -9,6 +9,8 @@ public sealed class QuotaCoordinatorService : IDisposable
     private readonly Dictionary<string, IQuotaProvider> _providers;
     private readonly ConcurrentDictionary<string, QuotaSnapshot> _snapshots = new();
     private readonly Dictionary<string, Task> _inflight = new();
+    private readonly Dictionary<string, DateTimeOffset> _lastAttempts = new();
+    private readonly Func<DateTimeOffset> _now;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _stop = new();
     private readonly PluginSettings _settings;
@@ -16,17 +18,17 @@ public sealed class QuotaCoordinatorService : IDisposable
     private bool _disposed;
     public event EventHandler<QuotaSnapshot>? SnapshotUpdated;
 
-    public QuotaCoordinatorService(IEnumerable<IQuotaProvider> providers, PluginSettingsService settings)
+    public QuotaCoordinatorService(IEnumerable<IQuotaProvider> providers, PluginSettingsService settings, Func<DateTimeOffset>? now = null)
     {
         _providers = providers.ToDictionary(p => p.ProviderId, StringComparer.OrdinalIgnoreCase);
         _settings = settings.Settings;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
         _timer = new Timer(_ => _ = RefreshAllAsync(), null, TimeSpan.Zero, Interval);
         _settings.PropertyChanged += SettingsChanged;
     }
-    private TimeSpan Interval => TimeSpan.FromSeconds(Math.Max(30, _settings.RefreshIntervalSeconds));
+    private TimeSpan Interval => TimeSpan.FromSeconds(Math.Min(60, Math.Max(30, _settings.RefreshIntervalSeconds)));
     private void SettingsChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName != nameof(PluginSettings.RefreshIntervalSeconds)) return;
         lock (_gate) if (!_disposed) _timer.Change(Interval, Interval);
     }
     public QuotaSnapshot? GetSnapshot(string providerId) => _snapshots.TryGetValue(providerId, out var s) ? s : null;
@@ -37,18 +39,20 @@ public sealed class QuotaCoordinatorService : IDisposable
             if (_disposed) return Task.CompletedTask;
             if (!_providers.TryGetValue(providerId, out var provider)) return Task.CompletedTask;
             if (_inflight.TryGetValue(provider.ProviderId, out var existing)) return existing;
-            if (!force && _snapshots.TryGetValue(provider.ProviderId, out var last) && DateTimeOffset.UtcNow - last.FetchedAt < Interval)
+            var last = GetSnapshot(provider.ProviderId);
+            if (!force && _lastAttempts.TryGetValue(provider.ProviderId, out var attempted) && _now() - attempted < provider.GetRefreshInterval(_settings, last))
                 return Task.CompletedTask;
-            var task = RunAsync(provider);
+            _lastAttempts[provider.ProviderId] = _now();
+            var task = RunAsync(provider, force);
             _inflight[provider.ProviderId] = task;
             _ = task.ContinueWith(_ => { lock (_gate) _inflight.Remove(provider.ProviderId); }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
             return task;
         }
     }
-    private async Task RunAsync(IQuotaProvider provider)
+    private async Task RunAsync(IQuotaProvider provider, bool force)
     {
         QuotaSnapshot snapshot;
-        try { snapshot = await provider.FetchAsync(_settings, _stop.Token).ConfigureAwait(false); }
+        try { snapshot = await provider.FetchAsync(_settings, force, _stop.Token).ConfigureAwait(false); }
         catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
         catch { snapshot = new(provider.ProviderId, provider.DisplayName, provider.ShortTag, QuotaFetchStatus.Error, "", null, null, Array.Empty<QuotaMetric>(), null, null, DateTimeOffset.UtcNow, null, "获取额度失败"); }
         if (_stop.IsCancellationRequested) return;

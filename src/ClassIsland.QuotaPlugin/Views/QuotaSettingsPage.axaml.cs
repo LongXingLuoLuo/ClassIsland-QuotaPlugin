@@ -2,7 +2,6 @@ using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
-using Avalonia.Media;
 using Avalonia.Threading;
 using ClassIsland.Core.Abstractions.Controls;
 using ClassIsland.Core.Attributes;
@@ -18,12 +17,9 @@ public partial class QuotaSettingsPage : SettingsPageBase
 {
     private readonly PluginSettingsService? _settingsService;
     private readonly QuotaCoordinatorService? _coordinator;
-    private readonly AntigravityOAuthService? _oauthService;
-    private CancellationTokenSource? _signInCts;
     private bool _isAttached;
     private bool _isSyncing;
     private bool _isRefreshingAll;
-    private bool _isSigningIn;
 
     public QuotaSettingsPage()
     {
@@ -39,13 +35,11 @@ public partial class QuotaSettingsPage : SettingsPageBase
     [ActivatorUtilitiesConstructor]
     public QuotaSettingsPage(
         PluginSettingsService pluginSettingsService,
-        QuotaCoordinatorService coordinator,
-        AntigravityOAuthService oauthService)
+        QuotaCoordinatorService coordinator)
         : this()
     {
         _settingsService = pluginSettingsService;
         _coordinator = coordinator;
-        _oauthService = oauthService;
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
@@ -59,12 +53,9 @@ public partial class QuotaSettingsPage : SettingsPageBase
             _settingsService.Settings.PropertyChanged += OnPluginSettingsChanged;
         if (_coordinator is not null)
             _coordinator.SnapshotUpdated += OnSnapshotUpdated;
-        if (_oauthService is not null)
-            _oauthService.AuthStateChanged += OnOAuthStateChanged;
 
         SyncSettingsToUi();
         RefreshOverviewCards();
-        RefreshOAuthStatusUi();
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -74,14 +65,11 @@ public partial class QuotaSettingsPage : SettingsPageBase
             return;
 
         _isAttached = false;
-        CancelPendingSignIn();
 
         if (_settingsService is not null)
             _settingsService.Settings.PropertyChanged -= OnPluginSettingsChanged;
         if (_coordinator is not null)
             _coordinator.SnapshotUpdated -= OnSnapshotUpdated;
-        if (_oauthService is not null)
-            _oauthService.AuthStateChanged -= OnOAuthStateChanged;
     }
 
     private void OnPluginSettingsChanged(object? sender, PropertyChangedEventArgs e)
@@ -100,15 +88,6 @@ public partial class QuotaSettingsPage : SettingsPageBase
         {
             if (_isAttached)
                 RefreshOverviewCards();
-        });
-    }
-
-    private void OnOAuthStateChanged(object? sender, EventArgs e)
-    {
-        Dispatcher.UIThread.Post(() =>
-        {
-            if (_isAttached)
-                RefreshOAuthStatusUi();
         });
     }
 
@@ -131,91 +110,18 @@ public partial class QuotaSettingsPage : SettingsPageBase
             if (CodexAuthPathInput.Text != s.CodexAuthFilePath)
                 CodexAuthPathInput.Text = s.CodexAuthFilePath;
 
-            AntigravityCloudRealtimeSwitch.IsChecked = s.EnableAntigravityCloudRealtime;
-            AntigravityAuthModeComboBox.SelectedIndex = (int)s.AntigravityRealtimeAuthMode;
-            AntigravityAuthModeComboBox.IsEnabled = s.EnableAntigravityCloudRealtime;
-
-            if (AntigravityCloudEndpointInput.Text != s.AntigravityCloudEndpoint)
-                AntigravityCloudEndpointInput.Text = s.AntigravityCloudEndpoint;
-            if (AntigravityOAuthClientIdInput.Text != s.AntigravityOAuthClientId)
-                AntigravityOAuthClientIdInput.Text = s.AntigravityOAuthClientId;
-            if (AntigravityOAuthClientSecretInput.Text != s.AntigravityOAuthClientSecret)
-                AntigravityOAuthClientSecretInput.Text = s.AntigravityOAuthClientSecret;
-
-            AntigravityCacheFallbackSwitch.IsChecked = s.EnableAntigravityCacheFallback;
-            if (AntigravityAccountsPathInput.Text != s.OpenCodeAntigravityAccountsPath)
-                AntigravityAccountsPathInput.Text = s.OpenCodeAntigravityAccountsPath;
+            AntigravityLocalServiceSwitch.IsChecked = s.EnableAntigravityLocalService;
+            AntigravityLocalIntervalInput.Value = s.AntigravityLocalServiceIntervalSeconds;
+            AntigravityCliSwitch.IsChecked = s.EnableAntigravityCli;
+            AntigravityCliIntervalInput.Value = s.AntigravityCliIntervalSeconds;
+            AntigravityLocalCacheSwitch.IsChecked = s.EnableAntigravityLocalCacheFallback;
+            if (AntigravityExecutablePathInput.Text != s.AntigravityExecutablePath)
+                AntigravityExecutablePathInput.Text = s.AntigravityExecutablePath;
         }
         finally
         {
             _isSyncing = false;
         }
-    }
-
-    private void RefreshOAuthStatusUi()
-    {
-        var status = _oauthService?.Status;
-        var isSignedIn = status?.IsSignedIn == true;
-        var isLight = QuotaVisualHelper.IsLightTheme(this);
-
-        if (_isSigningIn)
-        {
-            OAuthStatusDot.Fill = isLight ? QuotaVisualHelper.LightWarningAccent : QuotaVisualHelper.WarningAccent;
-            OAuthStatusText.Text = "正在等待浏览器完成 Google OAuth 授权…";
-            OAuthTimeText.IsVisible = false;
-            OAuthSignInButton.Content = "正在等待浏览器授权…";
-            OAuthSignInButton.IsEnabled = false;
-            OAuthCancelButton.IsVisible = true;
-            OAuthSignOutButton.IsEnabled = false;
-            return;
-        }
-
-        OAuthCancelButton.IsVisible = false;
-        OAuthSignInButton.IsEnabled = _oauthService is not null;
-
-        if (isSignedIn)
-        {
-            var hint = string.IsNullOrWhiteSpace(status!.AccountHint) ? "Google 账号" : status.AccountHint;
-            OAuthStatusDot.Fill = isLight ? QuotaVisualHelper.LightNormalAccent : QuotaVisualHelper.NormalAccent;
-            OAuthStatusText.Text = $"已登录 · {hint}（Windows DPAPI 加密保存）";
-            if (status.SignedInAt is { } signedAt)
-            {
-                OAuthTimeText.Text = $"授权时间：{signedAt.ToLocalTime():yyyy-MM-dd HH:mm}";
-                OAuthTimeText.IsVisible = true;
-            }
-            else
-            {
-                OAuthTimeText.IsVisible = false;
-            }
-
-            OAuthSignInButton.Content = "重新授权账号";
-            OAuthSignOutButton.IsEnabled = true;
-        }
-        else
-        {
-            OAuthStatusDot.Fill = isLight ? QuotaVisualHelper.LightMutedAccent : QuotaVisualHelper.MutedAccent;
-            OAuthStatusText.Text = "未登录（点击授权后可脱离 OpenCode 独立实时查询）";
-            OAuthTimeText.IsVisible = false;
-            OAuthSignInButton.Content = "使用 Google 账号登录";
-            OAuthSignOutButton.IsEnabled = false;
-        }
-    }
-
-    private void SetOAuthFeedback(string? message, IBrush? foreground = null)
-    {
-        if (string.IsNullOrWhiteSpace(message))
-        {
-            OAuthMessageText.IsVisible = false;
-            OAuthMessageText.Text = "";
-            return;
-        }
-
-        OAuthMessageText.Text = message;
-        if (foreground is not null)
-            OAuthMessageText.Foreground = foreground;
-        else
-            OAuthMessageText.ClearValue(TextBlock.ForegroundProperty);
-        OAuthMessageText.IsVisible = true;
     }
 
     private void OnActualThemeVariantChanged(object? sender, EventArgs e)
@@ -224,7 +130,6 @@ public partial class QuotaSettingsPage : SettingsPageBase
         if (_isAttached)
         {
             RefreshOverviewCards();
-            RefreshOAuthStatusUi();
         }
     }
 
@@ -316,6 +221,10 @@ public partial class QuotaSettingsPage : SettingsPageBase
         var s = _settingsService.Settings;
         if (ReferenceEquals(sender, RefreshIntervalInput))
             s.RefreshIntervalSeconds = Math.Clamp((int)Math.Round(value), 30, 3600);
+        else if (ReferenceEquals(sender, AntigravityLocalIntervalInput))
+            s.AntigravityLocalServiceIntervalSeconds = (int)Math.Clamp(Math.Round(value), 60, int.MaxValue);
+        else if (ReferenceEquals(sender, AntigravityCliIntervalInput))
+            s.AntigravityCliIntervalSeconds = (int)Math.Clamp(Math.Round(value), 180, int.MaxValue);
         else if (ReferenceEquals(sender, WarningThresholdInput))
             s.WarningThresholdPercent = Math.Clamp((double)value, 0d, 100d);
         else if (ReferenceEquals(sender, CriticalThresholdInput))
@@ -332,12 +241,8 @@ public partial class QuotaSettingsPage : SettingsPageBase
             s.CodexExecutablePath = CodexPathInput.Text ?? "";
         else if (ReferenceEquals(sender, CodexAuthPathInput))
             s.CodexAuthFilePath = CodexAuthPathInput.Text ?? "";
-        else if (ReferenceEquals(sender, AntigravityAccountsPathInput))
-            s.OpenCodeAntigravityAccountsPath = AntigravityAccountsPathInput.Text ?? "";
-        else if (ReferenceEquals(sender, AntigravityOAuthClientIdInput))
-            s.AntigravityOAuthClientId = AntigravityOAuthClientIdInput.Text?.Trim() ?? "";
-        else if (ReferenceEquals(sender, AntigravityOAuthClientSecretInput))
-            s.AntigravityOAuthClientSecret = AntigravityOAuthClientSecretInput.Text?.Trim() ?? "";
+        else if (ReferenceEquals(sender, AntigravityExecutablePathInput))
+            s.AntigravityExecutablePath = AntigravityExecutablePathInput.Text ?? "";
     }
 
     private void OnToggleSettingChanged(object? sender, RoutedEventArgs e)
@@ -350,166 +255,12 @@ public partial class QuotaSettingsPage : SettingsPageBase
         {
             s.EnableCodexWebFallback = CodexWebFallbackSwitch.IsChecked ?? false;
         }
-        else if (ReferenceEquals(sender, AntigravityCacheFallbackSwitch))
-        {
-            s.EnableAntigravityCacheFallback = AntigravityCacheFallbackSwitch.IsChecked ?? false;
-        }
-        else if (ReferenceEquals(sender, AntigravityCloudRealtimeSwitch))
-        {
-            var enabled = AntigravityCloudRealtimeSwitch.IsChecked ?? false;
-            s.EnableAntigravityCloudRealtime = enabled;
-            AntigravityAuthModeComboBox.IsEnabled = enabled;
-            TriggerAntigravityRefresh();
-        }
-    }
-
-    private void OnAuthModeSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_isSyncing || _settingsService is null || AntigravityAuthModeComboBox.SelectedIndex < 0)
-            return;
-
-        _settingsService.Settings.AntigravityRealtimeAuthMode =
-            (AntigravityRealtimeAuthMode)AntigravityAuthModeComboBox.SelectedIndex;
-        TriggerAntigravityRefresh();
-    }
-
-    private void OnCloudEndpointSelectionChanged(object? sender, SelectionChangedEventArgs e)
-    {
-        if (_isSyncing || _settingsService is null)
-            return;
-
-        if (AntigravityCloudEndpointInput.SelectedItem is string selected && !string.IsNullOrWhiteSpace(selected))
-        {
-            _settingsService.Settings.AntigravityCloudEndpoint = selected.Trim();
-        }
-    }
-
-    private void OnCloudEndpointLostFocus(object? sender, RoutedEventArgs e)
-    {
-        if (_isSyncing || _settingsService is null)
-            return;
-
-        var text = AntigravityCloudEndpointInput.Text?.Trim() ?? "";
-        if (string.IsNullOrWhiteSpace(text))
-            text = "https://daily-cloudcode-pa.googleapis.com";
-
-        _settingsService.Settings.AntigravityCloudEndpoint = text;
-        if (AntigravityCloudEndpointInput.Text != text)
-        {
-            _isSyncing = true;
-            try { AntigravityCloudEndpointInput.Text = text; }
-            finally { _isSyncing = false; }
-        }
-    }
-
-    private async void OnOAuthSignInClick(object? sender, RoutedEventArgs e)
-    {
-        if (_isSigningIn || _oauthService is null || _settingsService is null)
-            return;
-
-        CancelPendingSignIn();
-        var cts = new CancellationTokenSource();
-        _signInCts = cts;
-        _isSigningIn = true;
-        SetOAuthFeedback(null);
-        RefreshOAuthStatusUi();
-
-        try
-        {
-            await _oauthService.SignInInteractiveAsync(_settingsService.Settings, cts.Token);
-            if (!_isAttached)
-                return;
-
-            _isSigningIn = false;
-            RefreshOAuthStatusUi();
-            SetOAuthFeedback("授权成功，正在刷新 Antigravity 实时额度…", QuotaVisualHelper.NormalAccent);
-            if (_coordinator is not null)
-                await _coordinator.RefreshProviderAsync("antigravity", force: true);
-            if (_isAttached)
-                SetOAuthFeedback("授权成功，已更新 Antigravity 实时额度。", QuotaVisualHelper.NormalAccent);
-        }
-        catch (OperationCanceledException)
-        {
-            if (_isAttached)
-                SetOAuthFeedback("已取消 Google 账号授权。", QuotaVisualHelper.WarningAccent);
-        }
-        catch (Exception ex)
-        {
-            if (_isAttached)
-                SetOAuthFeedback(ex.Message, QuotaVisualHelper.CriticalAccent);
-        }
-        finally
-        {
-            if (ReferenceEquals(_signInCts, cts))
-                _signInCts = null;
-            cts.Dispose();
-            _isSigningIn = false;
-            if (_isAttached)
-            {
-                RefreshOAuthStatusUi();
-                RefreshOverviewCards();
-            }
-        }
-    }
-
-    private void OnOAuthCancelClick(object? sender, RoutedEventArgs e)
-    {
-        CancelPendingSignIn();
-    }
-
-    private async void OnOAuthSignOutClick(object? sender, RoutedEventArgs e)
-    {
-        if (_isSigningIn || _oauthService is null)
-            return;
-
-        try
-        {
-            _oauthService.SignOut();
-            SetOAuthFeedback("已清除独立登录凭证。", QuotaVisualHelper.MutedAccent);
-            RefreshOAuthStatusUi();
-            if (_coordinator is not null)
-                await _coordinator.RefreshProviderAsync("antigravity", force: true);
-            if (_isAttached)
-                RefreshOverviewCards();
-        }
-        catch (Exception ex)
-        {
-            if (_isAttached)
-                SetOAuthFeedback($"退出登录失败：{ex.Message}", QuotaVisualHelper.CriticalAccent);
-        }
-    }
-
-    private void CancelPendingSignIn()
-    {
-        var cts = _signInCts;
-        if (cts is null)
-            return;
-
-        try { cts.Cancel(); }
-        catch (ObjectDisposedException) { }
-    }
-
-    private void TriggerAntigravityRefresh()
-    {
-        if (_coordinator is null)
-            return;
-
-        _ = RefreshAntigravitySafeAsync();
-    }
-
-    private async Task RefreshAntigravitySafeAsync()
-    {
-        if (_coordinator is null)
-            return;
-
-        try
-        {
-            await _coordinator.RefreshProviderAsync("antigravity", force: true);
-        }
-        catch
-        {
-            // Coordinator isolates provider errors; keep UI responsive.
-        }
+        else if (ReferenceEquals(sender, AntigravityLocalServiceSwitch))
+            s.EnableAntigravityLocalService = AntigravityLocalServiceSwitch.IsChecked ?? false;
+        else if (ReferenceEquals(sender, AntigravityCliSwitch))
+            s.EnableAntigravityCli = AntigravityCliSwitch.IsChecked ?? false;
+        else if (ReferenceEquals(sender, AntigravityLocalCacheSwitch))
+            s.EnableAntigravityLocalCacheFallback = AntigravityLocalCacheSwitch.IsChecked ?? false;
     }
 
     private async void OnRefreshAllClick(object? sender, RoutedEventArgs e)

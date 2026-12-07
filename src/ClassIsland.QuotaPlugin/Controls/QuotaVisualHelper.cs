@@ -442,7 +442,7 @@ internal static class QuotaVisualHelper
             }
         }
 
-        // 2. 降级路径：无 5h/7d 周期桶（如 OpenCode 模型缓存或合并快照中的单模型组）
+        // 2. 降级路径：无 5h/7d 周期桶（如本地服务返回的模型分组）
         QuotaMetric? primary = preferred switch
         {
             AntigravityPrimaryGroup.GeminiPro => LowestMatching(pool, m => MatchesGroup(m, "gemini", "pro"))

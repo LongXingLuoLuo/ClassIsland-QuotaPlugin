@@ -237,166 +237,39 @@
                            FontWeight="SemiBold"
                            Margin="2,0,0,2" />
 
-                <fa:SettingsExpander Header="启用 Cloud Code 实时查询（5h + 每周）"
-                                     Description="拉取 5 小时与每周共享限额；属非公开内部接口，可随时关闭">
+                <fa:SettingsExpander Header="启用本机 Antigravity 本地服务" Description="主通道，仅访问本机回环地址，零外网请求">
                     <fa:SettingsExpander.Footer>
-                        <ToggleSwitch x:Name="AntigravityCloudRealtimeSwitch"
-                                      OnContent="开启"
-                                      OffContent="关闭"
-                                      IsCheckedChanged="OnToggleSettingChanged" />
+                        <ToggleSwitch x:Name="AntigravityLocalServiceSwitch" OnContent="开启" OffContent="关闭" IsCheckedChanged="OnToggleSettingChanged" />
                     </fa:SettingsExpander.Footer>
                 </fa:SettingsExpander>
 
-                <fa:SettingsExpander Header="实时认证模式"
-                                     Description="选择 Cloud Code 实时查询使用的 Google OAuth 凭证来源">
+                <fa:SettingsExpander Header="本地服务刷新间隔（秒）" Description="默认 180 秒，最小 60 秒">
                     <fa:SettingsExpander.Footer>
-                        <ComboBox x:Name="AntigravityAuthModeComboBox"
-                                  MinWidth="300"
-                                  SelectionChanged="OnAuthModeSelectionChanged">
-                            <ComboBoxItem Content="自动（独立登录优先，回退复用 OpenCode 凭证）" Tag="Auto" />
-                            <ComboBoxItem Content="仅插件独立登录（模式 B，不依赖 OpenCode）" Tag="StandaloneOnly" />
-                            <ComboBoxItem Content="仅复用 OpenCode 凭证（模式 A，零重登）" Tag="OpenCodeReuseOnly" />
-                        </ComboBox>
+                        <NumericUpDown x:Name="AntigravityLocalIntervalInput" Minimum="60" Increment="30" Width="150" ValueChanged="OnNumericSettingChanged" />
                     </fa:SettingsExpander.Footer>
                 </fa:SettingsExpander>
 
-                <!-- 模式 B · 独立 Google 账号 -->
-                <Border CornerRadius="8"
-                        Padding="14,12"
-                        Background="#12808080"
-                        BorderBrush="#24808080"
-                        BorderThickness="1">
-                    <StackPanel Spacing="10">
-                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                            <StackPanel Spacing="4" VerticalAlignment="Center">
-                                <StackPanel Orientation="Horizontal" Spacing="7" VerticalAlignment="Center">
-                                    <Ellipse x:Name="OAuthStatusDot"
-                                             Width="8" Height="8"
-                                             Fill="#94A3B8"
-                                             VerticalAlignment="Center" />
-                                    <TextBlock Text="模式 B · 独立 Google 账号"
-                                               FontSize="13.5"
-                                               FontWeight="SemiBold"
-                                               VerticalAlignment="Center" />
-                                </StackPanel>
-
-                                <TextBlock x:Name="OAuthStatusText"
-                                           Text="未登录（点击授权后可脱离 OpenCode 独立实时查询）"
-                                           FontSize="12"
-                                           Opacity="0.82"
-                                           TextWrapping="Wrap" />
-
-                                <TextBlock x:Name="OAuthTimeText"
-                                           IsVisible="False"
-                                           FontSize="11"
-                                           Opacity="0.58" />
-                            </StackPanel>
-
-                            <StackPanel Grid.Column="1"
-                                        Orientation="Horizontal"
-                                        Spacing="8"
-                                        VerticalAlignment="Center">
-                                <Button x:Name="OAuthSignInButton"
-                                        Classes="accent"
-                                        Content="使用 Google 账号登录"
-                                        Padding="12,6"
-                                        CornerRadius="6"
-                                        Click="OnOAuthSignInClick" />
-
-                                <Button x:Name="OAuthCancelButton"
-                                        Content="取消授权"
-                                        Padding="11,6"
-                                        CornerRadius="6"
-                                        IsVisible="False"
-                                        Click="OnOAuthCancelClick" />
-
-                                <Button x:Name="OAuthSignOutButton"
-                                        Content="退出登录"
-                                        Padding="11,6"
-                                        CornerRadius="6"
-                                        IsEnabled="False"
-                                        Click="OnOAuthSignOutClick" />
-                            </StackPanel>
-                        </Grid>
-
-                        <TextBlock x:Name="OAuthMessageText"
-                                   IsVisible="False"
-                                   FontSize="11.5"
-                                   TextWrapping="Wrap" />
-                    </StackPanel>
-                </Border>
-
-                <!-- 高级选项（默认折叠） -->
-                <Expander IsExpanded="False"
-                          HorizontalAlignment="Stretch"
-                          Padding="12,10">
-                    <Expander.Header>
-                        <StackPanel Spacing="1">
-                            <TextBlock Text="高级选项"
-                                       FontSize="13"
-                                       FontWeight="SemiBold" />
-                            <TextBlock Text="Cloud Code 主机地址与自定义 OAuth Client 凭证"
-                                       FontSize="11.5"
-                                       Opacity="0.64" />
-                        </StackPanel>
-                    </Expander.Header>
-
-                    <StackPanel Spacing="8" Margin="0,6,0,2">
-                        <fa:SettingsExpander Header="Cloud Code 主机地址"
-                                             Description="默认使用 daily-cloudcode-pa，可下拉切换或手动输入">
-                            <fa:SettingsExpander.Footer>
-                                <fa:FAComboBox x:Name="AntigravityCloudEndpointInput"
-                                               IsEditable="True"
-                                               Width="320"
-                                               PlaceholderText="https://daily-cloudcode-pa.googleapis.com"
-                                               SelectionChanged="OnCloudEndpointSelectionChanged"
-                                               LostFocus="OnCloudEndpointLostFocus">
-                                    <x:String>https://daily-cloudcode-pa.googleapis.com</x:String>
-                                    <x:String>https://cloudcode-pa.googleapis.com</x:String>
-                                </fa:FAComboBox>
-                            </fa:SettingsExpander.Footer>
-                        </fa:SettingsExpander>
-
-                        <fa:SettingsExpander Header="OAuth Client ID"
-                                             Description="留空将自动探测本机 OpenCode Antigravity 插件内置配置">
-                            <fa:SettingsExpander.Footer>
-                                <TextBox x:Name="AntigravityOAuthClientIdInput"
-                                         Watermark="留空自动探测本机 OpenCode 插件"
-                                         Width="320"
-                                         TextChanged="OnTextSettingChanged" />
-                            </fa:SettingsExpander.Footer>
-                        </fa:SettingsExpander>
-
-                        <fa:SettingsExpander Header="OAuth Client Secret"
-                                             Description="留空自动探测；若手动填写将随普通插件设置明文保存于本地配置文件">
-                            <fa:SettingsExpander.Footer>
-                                <TextBox x:Name="AntigravityOAuthClientSecretInput"
-                                         PasswordChar="•"
-                                         Watermark="留空自动探测本机 OpenCode 插件"
-                                         Width="320"
-                                         TextChanged="OnTextSettingChanged" />
-                            </fa:SettingsExpander.Footer>
-                        </fa:SettingsExpander>
-                    </StackPanel>
-                </Expander>
-
-                <fa:SettingsExpander Header="开启 OpenCode 缓存回退"
-                                     Description="当实时通道不可达时，回退读取 OpenCode 缓存并标注缓存时间">
+                <fa:SettingsExpander Header="启用官方 agy usage CLI" Description="备选通道，本地服务不可用时读取官方 CLI">
                     <fa:SettingsExpander.Footer>
-                        <ToggleSwitch x:Name="AntigravityCacheFallbackSwitch"
-                                      OnContent="开启"
-                                      OffContent="关闭"
-                                      IsCheckedChanged="OnToggleSettingChanged" />
+                        <ToggleSwitch x:Name="AntigravityCliSwitch" OnContent="开启" OffContent="关闭" IsCheckedChanged="OnToggleSettingChanged" />
                     </fa:SettingsExpander.Footer>
                 </fa:SettingsExpander>
 
-                <fa:SettingsExpander Header="自定义 antigravity-accounts.json 路径"
-                                     Description="留空自动探测本机 OpenCode 配置目录中的账号缓存文件">
+                <fa:SettingsExpander Header="CLI 刷新间隔（秒）" Description="默认 600 秒，最小 180 秒，避免频繁启动 CLI">
                     <fa:SettingsExpander.Footer>
-                        <TextBox x:Name="AntigravityAccountsPathInput"
-                                 Watermark="留空自动探测 OpenCode 缓存路径"
-                                 Width="300"
-                                 TextChanged="OnTextSettingChanged" />
+                        <NumericUpDown x:Name="AntigravityCliIntervalInput" Minimum="180" Increment="30" Width="150" ValueChanged="OnNumericSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="agy 可执行文件路径" Description="留空自动探测官方 agy CLI">
+                    <fa:SettingsExpander.Footer>
+                        <TextBox x:Name="AntigravityExecutablePathInput" Watermark="留空自动探测" Width="300" TextChanged="OnTextSettingChanged" />
+                    </fa:SettingsExpander.Footer>
+                </fa:SettingsExpander>
+
+                <fa:SettingsExpander Header="启用本地快照缓存兜底" Description="离线或冷却时只读上次本地快照，不依赖 OpenCode">
+                    <fa:SettingsExpander.Footer>
+                        <ToggleSwitch x:Name="AntigravityLocalCacheSwitch" OnContent="开启" OffContent="关闭" IsCheckedChanged="OnToggleSettingChanged" />
                     </fa:SettingsExpander.Footer>
                 </fa:SettingsExpander>
             </StackPanel>

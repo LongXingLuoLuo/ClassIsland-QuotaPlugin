@@ -18,22 +18,20 @@ public sealed class PluginSettings : ObservableSettings
 {
     private int _refresh = 120;
     private double _warning = 40, _critical = 20;
-    private string _codexPath = "", _authPath = "", _accountsPath = "";
-    private bool _web = true, _cache = true;
-    private bool _cloudRealtime = true;
-    private AntigravityRealtimeAuthMode _realtimeMode;
-    private string _cloudEndpoint = "https://daily-cloudcode-pa.googleapis.com", _oauthClientId = "", _oauthClientSecret = "";
+    private string _codexPath = "", _authPath = "";
+    private bool _web = true, _localService = true, _cli = true, _localCache = true;
+    private int _localInterval = 180, _cliInterval = 600;
+    private string _agyPath = "";
     public int RefreshIntervalSeconds { get => _refresh; set => Set(ref _refresh, Math.Max(30, value)); }
     public double WarningThresholdPercent { get => _warning; set => Set(ref _warning, Math.Clamp(value, 0, 100)); }
     public double CriticalThresholdPercent { get => _critical; set => Set(ref _critical, Math.Clamp(value, 0, 100)); }
     public string CodexExecutablePath { get => _codexPath; set => Set(ref _codexPath, value ?? ""); }
     public bool EnableCodexWebFallback { get => _web; set => Set(ref _web, value); }
     public string CodexAuthFilePath { get => _authPath; set => Set(ref _authPath, value ?? ""); }
-    public bool EnableAntigravityCacheFallback { get => _cache; set => Set(ref _cache, value); }
-    public string OpenCodeAntigravityAccountsPath { get => _accountsPath; set => Set(ref _accountsPath, value ?? ""); }
-    public bool EnableAntigravityCloudRealtime { get => _cloudRealtime; set => Set(ref _cloudRealtime, value); }
-    public AntigravityRealtimeAuthMode AntigravityRealtimeAuthMode { get => _realtimeMode; set => Set(ref _realtimeMode, value); }
-    public string AntigravityCloudEndpoint { get => _cloudEndpoint; set => Set(ref _cloudEndpoint, value ?? ""); }
-    public string AntigravityOAuthClientId { get => _oauthClientId; set => Set(ref _oauthClientId, value ?? ""); }
-    public string AntigravityOAuthClientSecret { get => _oauthClientSecret; set => Set(ref _oauthClientSecret, value ?? ""); }
+    public bool EnableAntigravityLocalService { get => _localService; set => Set(ref _localService, value); }
+    public int AntigravityLocalServiceIntervalSeconds { get => _localInterval; set => Set(ref _localInterval, Math.Max(60, value)); }
+    public bool EnableAntigravityCli { get => _cli; set => Set(ref _cli, value); }
+    public int AntigravityCliIntervalSeconds { get => _cliInterval; set => Set(ref _cliInterval, Math.Max(180, value)); }
+    public string AntigravityExecutablePath { get => _agyPath; set => Set(ref _agyPath, value ?? ""); }
+    public bool EnableAntigravityLocalCacheFallback { get => _localCache; set => Set(ref _localCache, value); }
 }
