@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg3" x1="48" y1="16" x2="464" y2="496" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E6EFF8"/>
+    </linearGradient>
+
+    <linearGradient id="border3" x1="256" y1="10" x2="256" y2="502" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#CBD5E1" stop-opacity="0.85"/>
+      <stop offset="100%" stop-color="#94A3B8" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <linearGradient id="outerArc3" x1="410" y1="240" x2="100" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="55%" stop-color="#0D9488"/>
+      <stop offset="100%" stop-color="#0284C7"/>
+    </linearGradient>
+
+    <linearGradient id="innerArc3" x1="365" y1="240" x2="145" y2="240" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+
+    <linearGradient id="star3" x1="256" y1="180" x2="256" y2="300" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0284C7"/>
+      <stop offset="100%" stop-color="#4F46E5"/>
+    </linearGradient>
+
+    <filter id="cardShadow3" x="-10%" y="-10%" width="120%" height="120%">
+      <feDropShadow dx="0" dy="5" stdDeviation="7" flood-color="#0F172A" flood-opacity="0.09"/>
+    </filter>
+  </defs>
+
+  <rect x="10" y="10" width="492" height="492" rx="116" fill="url(#bg3)"/>
+  <rect x="11.5" y="11.5" width="489" height="489" rx="114.5" stroke="url(#border3)" stroke-width="3"/>
+
+  <!-- 外弧 -->
+  <circle cx="256" cy="240" r="154"
+          stroke="#0F172A" stroke-opacity="0.09" stroke-width="30"
+          stroke-linecap="round"
+          stroke-dasharray="725.71 968"
+          transform="rotate(135 256 240)"/>
+  <circle cx="256" cy="240" r="154"
+          stroke="url(#outerArc3)" stroke-width="30"
+          stroke-linecap="round"
+          stroke-dasharray="566 968"
+          transform="rotate(135 256 240)"/>
+
+  <!-- 内弧 -->
+  <circle cx="256" cy="240" r="104"
+          stroke="#0F172A" stroke-opacity="0.07" stroke-width="22"
+          stroke-linecap="round"
+          stroke-dasharray="490.09 654"
+          transform="rotate(135 256 240)"/>
+  <circle cx="256" cy="240" r="104"
+          stroke="url(#innerArc3)" stroke-width="22"
+          stroke-linecap="round"
+          stroke-dasharray="294 654"
+          transform="rotate(135 256 240)"/>
+
+  <!-- 星芒 -->
+  <path d="M256 182 C267 223 273 229 314 240 C273 251 267 257 256 298 C245 257 239 251 198 240 C239 229 245 223 256 182 Z"
+        fill="url(#star3)"/>
+
+  <!-- 底部浅色顶栏胶囊底座 -->
+  <g transform="translate(166, 404)" filter="url(#cardShadow3)">
+    <rect x="0" y="0" width="180" height="38" rx="19" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="2.5"/>
+    <rect x="16" y="12" width="74" height="14" rx="7" fill="#059669"/>
+    <rect x="100" y="12" width="48" height="14" rx="7" fill="#0284C7"/>
+    <circle cx="162" cy="19" r="5.5" fill="#4F46E5"/>
+  </g>
+</svg>

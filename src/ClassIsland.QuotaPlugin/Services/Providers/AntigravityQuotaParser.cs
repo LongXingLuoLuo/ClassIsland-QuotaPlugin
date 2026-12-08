@@ -9,6 +9,7 @@ public static class AntigravityQuotaParser
     private static string? Text(JsonElement e) => e.ValueKind == JsonValueKind.String ? e.GetString() : null;
     public static QuotaSnapshot ParseQuotaSummary(JsonElement root, string sourceLabel, string? planName = null)
     {
+        var response = Get(root, "response");
         var metrics = new List<QuotaMetric>();
         void ReadBuckets(JsonElement buckets)
         {
@@ -39,9 +40,15 @@ public static class AntigravityQuotaParser
                 metrics.Add(new(normalized, label, shortLabel, remaining, 100 - remaining, minutes, ParseTime(Get(bucket, "resetTime")), true));
             }
         }
-        ReadBuckets(Get(root, "buckets"));
-        var groups = Get(root, "groups");
-        if (groups.ValueKind == JsonValueKind.Array) foreach (var group in groups.EnumerateArray()) ReadBuckets(Get(group, "buckets"));
+        void ReadSummary(JsonElement summary)
+        {
+            ReadBuckets(Get(summary, "buckets"));
+            var groups = Get(summary, "groups");
+            if (groups.ValueKind == JsonValueKind.Array)
+                foreach (var group in groups.EnumerateArray()) ReadBuckets(Get(group, "buckets"));
+        }
+        ReadSummary(response);
+        if (metrics.Count == 0) ReadSummary(root);
         if (metrics.Count == 0) throw new InvalidOperationException();
         var deduplicated = metrics.GroupBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
             .Select(g => g.OrderBy(m => m.RemainingPercent).ThenByDescending(m => m.ResetsAt is not null).First());

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using ClassIsland.QuotaPlugin.Models;
 using ClassIsland.QuotaPlugin.Services;
@@ -13,6 +14,77 @@ public sealed class AntigravityLocalProviderTests : IDisposable
         "csrf-secret", null, null, new[] { new QuotaMetric("gemini", "Gemini", "G", 40, 60, 300, null, true) },
         "Pro", "token-secret", DateTimeOffset.UtcNow, null, "process-secret");
     public void Dispose() { if (Directory.Exists(_directory)) Directory.Delete(_directory, true); }
+
+    [Theory]
+    [InlineData(true, 12346, "replacement-fixture")]
+    [InlineData(false, 12345, "rotated-fixture")]
+    [InlineData(false, 12346, "old-fixture")]
+    public async Task ReusesUnchangedHubButRescansWhenHubChanges(bool deleteHub, int updatedPort, string updatedToken)
+    {
+        Directory.CreateDirectory(_directory);
+        var hub = Path.Combine(_directory, "hub_test.json");
+        var otherHub = Path.Combine(_directory, "hub_other.json");
+        Task WriteHub(string path, int httpPort, string csrfToken) =>
+            File.WriteAllTextAsync(path, JsonSerializer.Serialize(new { pid = Environment.ProcessId, httpPort, csrfToken }));
+
+        var requests = new List<(int Port, string Method, string Token)>();
+        using var http = new HttpClient(new LocalHandler(request =>
+        {
+            var uri = request.RequestUri!;
+            requests.Add((uri.Port, uri.Segments[^1], request.Headers.GetValues("x-antigravity-csrf-token").Single()));
+            return new(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"response":{"buckets":[{"bucketId":"gemini-5h","remainingFraction":0.4}]}}""")
+            };
+        }));
+        var provider = new AntigravityQuotaProvider();
+        await WriteHub(hub, 12345, "old-fixture");
+        Assert.NotNull(await provider.LocalAsync(_directory, http, false, default));
+        await WriteHub(otherHub, 12346, "replacement-fixture");
+        File.SetLastWriteTimeUtc(otherHub, DateTime.UtcNow.AddMinutes(1));
+        Assert.NotNull(await provider.LocalAsync(_directory, http, false, default));
+        if (deleteHub) File.Delete(hub);
+        else
+        {
+            File.Delete(otherHub);
+            await WriteHub(hub, updatedPort, updatedToken);
+        }
+        Assert.NotNull(await provider.LocalAsync(_directory, http, false, default));
+
+        Assert.Equal(new[]
+        {
+            (12345, "RetrieveUserQuotaSummary", "old-fixture"),
+            (12345, "RetrieveUserQuotaSummary", "old-fixture"),
+            (updatedPort, "RetrieveUserQuotaSummary", updatedToken)
+        }, requests);
+    }
+
+    [Fact]
+    public async Task UnavailableDiagnosticContainsOnlyChannelStatuses()
+    {
+        var provider = new AntigravityQuotaProvider(local: _ => throw new IOException("fixture-secret"),
+            cli: (_, _) => throw new InvalidOperationException("fixture-email@example.com"));
+        var result = await provider.FetchAsync(new(), true, default);
+        Assert.Equal(QuotaFetchStatus.Unavailable, result.Status);
+        Assert.Equal("Antigravity 额度不可用 (local=failed, cli=failed)", result.ErrorMessage);
+    }
+
+    [Fact]
+    public void AgyNativeExecutableWinsAcrossDirectories()
+    {
+        var early = Directory.CreateDirectory(Path.Combine(_directory, "early")).FullName;
+        var late = Directory.CreateDirectory(Path.Combine(_directory, "late")).FullName;
+        File.WriteAllText(Path.Combine(early, "agy.cmd"), "");
+        var native = Path.Combine(late, OperatingSystem.IsWindows() ? "agy.exe" : "agy");
+        File.WriteAllText(native, "");
+        Assert.Equal(native, AntigravityQuotaProvider.FindExecutable("", [early, late]));
+    }
+
+    private sealed class LocalHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
+    }
 
     [Fact]
     public async Task CacheWritesOnlyAllowlistedDataAndFallbackIsReadOnly()

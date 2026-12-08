@@ -1,3 +1,4 @@
+using ClassIsland.QuotaPlugin.Controls;
 using ClassIsland.QuotaPlugin.Models;
 using ClassIsland.QuotaPlugin.Services;
 using Xunit;
@@ -6,6 +7,33 @@ namespace ClassIsland.QuotaPlugin.Tests;
 
 public class QuotaCoreTests
 {
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData(nameof(PluginSettings.RefreshIntervalSeconds), true)]
+    [InlineData(nameof(PluginSettings.AntigravityLocalServiceIntervalSeconds), true)]
+    [InlineData(nameof(PluginSettings.AntigravityCliIntervalSeconds), true)]
+    [InlineData(nameof(PluginSettings.WarningThresholdPercent), false)]
+    [InlineData(nameof(PluginSettings.EnableCodexWebFallback), false)]
+    public void CoordinatorOnlyResetsTimerForIntervalSettings(string? propertyName, bool expected) =>
+        Assert.Equal(expected, QuotaCoordinatorService.IsRefreshIntervalSetting(propertyName));
+
+    [Fact]
+    public void TimestampMarksCacheOnlyWhenAllKnownResetTimesHavePassed()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var past = new QuotaMetric("primary", "5h", "5h", 25, 75, 300, now.AddMinutes(-1), true);
+        var unknown = past with { Id = "unknown", ResetsAt = null };
+        var future = past with { Id = "secondary", ResetsAt = now.AddMinutes(5) };
+        var cached = new QuotaSnapshot("codex", "Codex", "CX", QuotaFetchStatus.Cached,
+            "cache", past, null, [past, unknown], null, null, now, now.AddHours(-1), null);
+
+        Assert.EndsWith(" · 待刷新", QuotaVisualHelper.FormatTimestamp(cached));
+        Assert.DoesNotContain("待刷新", QuotaVisualHelper.FormatTimestamp(cached with { Groups = [past, future] }));
+        Assert.DoesNotContain("待刷新", QuotaVisualHelper.FormatTimestamp(cached with { PrimaryMetric = unknown, Groups = [unknown] }));
+        Assert.DoesNotContain("待刷新", QuotaVisualHelper.FormatTimestamp(cached with { Status = QuotaFetchStatus.Ok }));
+    }
+
     [Fact]
     public void MetricDisplayCountdownAndHealth()
     {

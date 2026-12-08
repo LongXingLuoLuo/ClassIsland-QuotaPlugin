@@ -131,7 +131,10 @@ public partial class QuotaDetailCard : UserControl
     {
         var palette = QuotaVisualHelper.GetPalette(health, status, isLight, isSecondaryAccent);
         var displayPercent = metric.GetDisplayPercent(mode);
-        var countdown = metric.FormatCountdown();
+        var now = DateTimeOffset.UtcNow;
+        var countdown = status == QuotaFetchStatus.Cached && metric.ResetsAt is { } reset && reset <= now
+            ? "已过重置时间（缓存）"
+            : metric.FormatCountdown(now) is { Length: > 0 } remaining ? $"{remaining} 后重置" : null;
 
         var container = new StackPanel { Spacing = 4 };
 
@@ -218,7 +221,7 @@ public partial class QuotaDetailCard : UserControl
         {
             container.Children.Add(new TextBlock
             {
-                Text = $"{countdown} 后重置",
+                Text = countdown,
                 FontSize = 10.5,
                 Opacity = 0.56,
                 HorizontalAlignment = HorizontalAlignment.Right,

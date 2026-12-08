@@ -209,8 +209,8 @@
                     </fa:SettingsExpander.Footer>
                 </fa:SettingsExpander>
 
-                <fa:SettingsExpander Header="开启 auth.json Web 回退"
-                                     Description="当本地 CLI 不可用时，尝试读取 Codex 登录凭据调用用量接口">
+                <fa:SettingsExpander Header="优先使用 Codex HTTP 用量接口"
+                                     Description="开启后优先通过轻量 HTTP 接口查询用量，无需启动子进程，可避免闪窗。接口不可用或凭据过期时自动回退本地 CLI。关闭后仅使用本地 CLI。">
                     <fa:SettingsExpander.Footer>
                         <ToggleSwitch x:Name="CodexWebFallbackSwitch"
                                       OnContent="开启"

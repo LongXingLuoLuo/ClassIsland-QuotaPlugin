@@ -31,7 +31,7 @@ public sealed class Plugin : PluginBase
         }
 
         services.AddSingleton(_ => new PluginSettingsService(PluginConfigFolder));
-        services.AddSingleton<IQuotaProvider, CodexQuotaProvider>();
+        services.AddSingleton<IQuotaProvider>(_ => new CodexQuotaProvider(new CodexLocalCacheStore(PluginConfigFolder)));
         services.AddSingleton<IQuotaProvider>(_ => new AntigravityQuotaProvider(new AntigravityLocalCacheStore(PluginConfigFolder)));
         services.AddSingleton<QuotaCoordinatorService>();
         services.AddHostedService<QuotaStartupService>();

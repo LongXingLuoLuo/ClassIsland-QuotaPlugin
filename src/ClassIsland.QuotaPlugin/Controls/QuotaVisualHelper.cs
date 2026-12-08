@@ -323,16 +323,23 @@ internal static class QuotaVisualHelper
             return "尚未采集";
 
         var now = DateTimeOffset.Now;
-        if (snapshot.Status == QuotaFetchStatus.Cached && snapshot.SourceUpdatedAt is { } cachedAt)
+        var suffix = "";
+        if (snapshot.Status == QuotaFetchStatus.Cached)
         {
-            var localCached = cachedAt.ToLocalTime();
-            var fmt = localCached.Date == now.Date ? "HH:mm" : "MM-dd HH:mm";
-            return $"缓存于 {localCached.ToString(fmt)}";
+            var resetTimes = snapshot.Groups.Concat(new[] { snapshot.PrimaryMetric, snapshot.SecondaryMetric })
+                .OfType<QuotaMetric>().Select(m => m.ResetsAt).OfType<DateTimeOffset>().ToArray();
+            if (resetTimes.Length > 0 && resetTimes.All(reset => reset <= now)) suffix = " · 待刷新";
+            if (snapshot.SourceUpdatedAt is { } cachedAt)
+            {
+                var localCached = cachedAt.ToLocalTime();
+                var fmt = localCached.Date == now.Date ? "HH:mm" : "MM-dd HH:mm";
+                return $"缓存于 {localCached.ToString(fmt)}{suffix}";
+            }
         }
 
         var localFetched = snapshot.FetchedAt.ToLocalTime();
         var fetchedFmt = localFetched.Date == now.Date ? "HH:mm:ss" : "MM-dd HH:mm";
-        return $"更新于 {localFetched.ToString(fetchedFmt)}";
+        return $"更新于 {localFetched.ToString(fetchedFmt)}{suffix}";
     }
 
     public static IReadOnlyList<QuotaMetric> GetDisplayMetrics(QuotaSnapshot? snapshot)

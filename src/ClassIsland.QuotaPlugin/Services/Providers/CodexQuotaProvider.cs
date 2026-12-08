@@ -1,42 +1,139 @@
 using System.Diagnostics;
+using System.Net;
 using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using ClassIsland.QuotaPlugin.Models;
+
+[assembly: InternalsVisibleTo("ClassIsland.QuotaPlugin.Tests")]
 
 namespace ClassIsland.QuotaPlugin.Services.Providers;
 
 public sealed class CodexQuotaProvider : IQuotaProvider
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private static readonly HttpClient Http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false }) { Timeout = TimeSpan.FromSeconds(10) };
+    private const string SafeMcpKey = """(?:"(?<name>[A-Za-z0-9_-]+)"|'(?<name>[A-Za-z0-9_-]+)'|(?<name>[A-Za-z0-9_-]+))""";
+    private const string TomlKey = """(?:[A-Za-z0-9_-]+|"(?:[^"\\]|\\.)*"|'[^']*')""";
+    private const string DottedKey = @"(?:\s*\.\s*" + TomlKey + ")";
+    private static readonly Regex McpTableHeader = new(
+        @"^\s*\[\s*mcp_servers\s*\.\s*" + SafeMcpKey + DottedKey + @"*\s*\]\s*$");
+    private static readonly Regex McpParentTable = new(@"^\s*\[\s*mcp_servers\s*\]\s*$");
+    private static readonly Regex McpDottedAssignment = new(@"^\s*" + SafeMcpKey + DottedKey + @"+\s*=");
+    private const string Unavailable = "Codex 额度不可用";
+    private readonly CodexLocalCacheStore? _cache;
+    private readonly Func<DateTimeOffset> _now;
+    private readonly Func<PluginSettings, CancellationToken, Task<QuotaSnapshot>> _web;
+    private readonly Func<PluginSettings, CancellationToken, Task<QuotaSnapshot>> _cli;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private DateTimeOffset? _webRetryAt;
+    private QuotaSnapshot? _last;
+
+    public CodexQuotaProvider() : this(null) { }
+
+    public CodexQuotaProvider(CodexLocalCacheStore? cache = null, Func<DateTimeOffset>? now = null,
+        Func<PluginSettings, CancellationToken, Task<QuotaSnapshot>>? web = null,
+        Func<PluginSettings, CancellationToken, Task<QuotaSnapshot>>? cli = null)
+    {
+        _cache = cache;
+        _now = now ?? (() => DateTimeOffset.UtcNow);
+        _web = web ?? FetchWebAsync;
+        _cli = cli ?? FetchCliAsync;
+    }
+
     public string ProviderId => "codex";
     public string DisplayName => "Codex";
     public string ShortTag => "CX";
 
-    public async Task<QuotaSnapshot> FetchAsync(PluginSettings settings, CancellationToken ct)
+    public Task<QuotaSnapshot> FetchAsync(PluginSettings settings, CancellationToken ct) => FetchAsync(settings, false, ct);
+
+    public async Task<QuotaSnapshot> FetchAsync(PluginSettings settings, bool force, CancellationToken ct)
     {
-        try { return await FetchCliAsync(settings, ct).ConfigureAwait(false); }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-        catch { /* Never expose process output or credentials in errors. */ }
-        if (settings.EnableCodexWebFallback)
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
         {
-            try { return await FetchWebAsync(settings, ct).ConfigureAwait(false); }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch { }
+            var webFailure = "disabled";
+            if (settings.EnableCodexWebFallback)
+            {
+                if (force || _webRetryAt is null || _webRetryAt <= _now())
+                {
+                    var (web, failure) = await AttemptAsync(_web, settings, true, ct).ConfigureAwait(false);
+                    if (web is not null)
+                    {
+                        _webRetryAt = null;
+                        return await RememberAsync(web, ct).ConfigureAwait(false);
+                    }
+                    webFailure = failure ?? "failed";
+                }
+                else webFailure = "backoff_429";
+            }
+
+            var (cli, cliFailure) = await AttemptAsync(_cli, settings, false, ct).ConfigureAwait(false);
+            if (cli is not null) return await RememberAsync(cli, ct).ConfigureAwait(false);
+            var diagnostic = $"{Unavailable} (web={webFailure}, cli={cliFailure})";
+
+            var now = _now();
+            if (_last is not null)
+                return _last with { Status = QuotaFetchStatus.Cached, SourceUpdatedAt = _last.FetchedAt, FetchedAt = now, ErrorMessage = diagnostic };
+            if (_cache is not null && await _cache.ReadAsync(ct).ConfigureAwait(false) is { } cached)
+                return cached with { FetchedAt = now, ErrorMessage = diagnostic };
+            return new(ProviderId, DisplayName, ShortTag, QuotaFetchStatus.Unavailable, "", null, null,
+                Array.Empty<QuotaMetric>(), null, null, now, null, diagnostic);
         }
-        return new(ProviderId, DisplayName, ShortTag, QuotaFetchStatus.Unavailable, "", null, null,
-            Array.Empty<QuotaMetric>(), null, null, DateTimeOffset.UtcNow, null, "Codex 额度不可用");
+        finally { _gate.Release(); }
     }
 
-    private static string? FindExecutable(string configured)
+    private async Task<(QuotaSnapshot? Snapshot, string? Failure)> AttemptAsync(
+        Func<PluginSettings, CancellationToken, Task<QuotaSnapshot>> fetch, PluginSettings settings, bool web, CancellationToken ct)
     {
-        if (!string.IsNullOrWhiteSpace(configured)) return configured;
-        var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries).ToList();
-        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-        if (!string.IsNullOrWhiteSpace(appData)) dirs.Add(Path.Combine(appData, "npm"));
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        dirs.Add(Path.Combine(home, ".npm-global", "bin"));
-        foreach (var dir in dirs)
+        try { return (await fetch(settings, ct).ConfigureAwait(false), null); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (HttpRequestException e) when (web && e.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            var now = _now();
+            var retryAfter = (e as WebRateLimitedException)?.RetryAfter;
+            var delay = retryAfter?.Delta ?? (retryAfter?.Date is { } date ? date - now : TimeSpan.FromSeconds(300));
+            _webRetryAt = now.AddSeconds(Math.Clamp(delay.TotalSeconds, 0, 1800));
+            return (null, "http_429");
+        }
+        catch (HttpRequestException e) when (web && e.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+        {
+            return (null, $"http_{(int)e.StatusCode.Value}");
+        }
+        catch (Exception e) when (web && e is FileNotFoundException or DirectoryNotFoundException)
+        {
+            return (null, "auth_file_missing");
+        }
+        catch (FileNotFoundException) when (!web) { return (null, "executable_missing"); }
+        catch (Exception e) when (!web && e is OperationCanceledException or TimeoutException)
+        {
+            return (null, "timeout");
+        }
+        catch { return (null, "failed"); }
+    }
+
+    private async Task<QuotaSnapshot> RememberAsync(QuotaSnapshot snapshot, CancellationToken ct)
+    {
+        _last = CodexLocalCacheStore.Sanitize(snapshot) with
+        {
+            Status = QuotaFetchStatus.Ok, FetchedAt = _now(), SourceUpdatedAt = null, ErrorMessage = null
+        };
+        if (_cache is not null) await _cache.WriteAsync(_last, ct).ConfigureAwait(false);
+        return _last;
+    }
+
+    internal sealed class WebRateLimitedException(RetryConditionHeaderValue? retryAfter)
+        : HttpRequestException(null, null, HttpStatusCode.TooManyRequests)
+    {
+        public RetryConditionHeaderValue? RetryAfter { get; } = retryAfter;
+    }
+
+    internal static string? FindExecutable(string configured, IEnumerable<string>? candidateDirectories = null)
+    {
+        if (File.Exists(configured)) return configured;
+        var dirs = (candidateDirectories ?? DefaultExecutableDirectories()).ToArray();
         foreach (var name in OperatingSystem.IsWindows() ? new[] { "codex.exe", "codex.cmd", "codex.bat" } : new[] { "codex" })
+        foreach (var dir in dirs)
         {
             try { var path = Path.Combine(dir.Trim('"'), name); if (File.Exists(path)) return path; }
             catch (ArgumentException) { }
@@ -44,9 +141,99 @@ public sealed class CodexQuotaProvider : IQuotaProvider
         return null;
     }
 
-    private static async Task<QuotaSnapshot> FetchCliAsync(PluginSettings settings, CancellationToken ct)
+    private static IEnumerable<string> DefaultExecutableDirectories()
     {
-        var executable = FindExecutable(settings.CodexExecutablePath) ?? throw new InvalidOperationException();
+        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+            yield return dir;
+        var appData = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
+        if (!string.IsNullOrWhiteSpace(appData)) yield return Path.Combine(appData, "npm");
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        yield return Path.Combine(home, ".npm-global", "bin");
+    }
+
+    internal static string[] BuildMcpDisableArguments(IEnumerable<string> configLines)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var arguments = new List<string>();
+        var multilineQuote = '\0';
+        var bracketDepth = 0;
+        var inParentTable = false;
+        foreach (var line in configLines)
+        {
+            var continuedValue = multilineQuote != '\0' || bracketDepth > 0;
+            var comment = FindTomlComment(line, ref multilineQuote, ref bracketDepth);
+            if (continuedValue) continue;
+            var statement = line[..comment].TrimStart();
+            Match match;
+            if (statement.StartsWith('['))
+            {
+                inParentTable = McpParentTable.IsMatch(statement);
+                match = McpTableHeader.Match(statement);
+            }
+            else
+            {
+                if (!inParentTable) continue;
+                match = McpDottedAssignment.Match(statement);
+            }
+
+            if (!match.Success) continue;
+            var name = match.Groups["name"].Value;
+            if (!names.Add(name)) continue;
+            arguments.Add("-c");
+            arguments.Add($"mcp_servers.{name}.enabled=false");
+        }
+        return arguments.ToArray();
+    }
+
+    private static int FindTomlComment(string line, ref char multilineQuote, ref int bracketDepth)
+    {
+        var quote = multilineQuote;
+        for (var i = 0; i < line.Length; i++)
+        {
+            var ch = line[i];
+            if (quote == '"' && ch == '\\')
+            {
+                i++;
+                continue;
+            }
+            if (quote == '\0')
+            {
+                if (ch == '#') return i;
+                if (ch == '[') bracketDepth++;
+                if (ch == ']') bracketDepth--;
+            }
+            if (ch is not ('"' or '\'') || (quote != '\0' && ch != quote)) continue;
+
+            var triple = i + 2 < line.Length && line[i + 1] == ch && line[i + 2] == ch;
+            if (multilineQuote != '\0')
+            {
+                if (!triple) continue;
+                i += 2;
+                while (i + 1 < line.Length && line[i + 1] == ch) i++;
+                quote = multilineQuote = '\0';
+            }
+            else if (quote == '\0' && triple)
+            {
+                quote = multilineQuote = ch;
+                i += 2;
+            }
+            else
+            {
+                quote = quote == '\0' ? ch : '\0';
+            }
+        }
+        return line.Length;
+    }
+
+    private static string[] ReadMcpDisableArguments()
+    {
+        var path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex", "config.toml");
+        try { return BuildMcpDisableArguments(File.ReadLines(path)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    internal static ProcessStartInfo CreateCliStartInfo(string executable, IReadOnlyList<string> mcpArguments)
+    {
         var isBatch = OperatingSystem.IsWindows() && (executable.EndsWith(".cmd", StringComparison.OrdinalIgnoreCase) || executable.EndsWith(".bat", StringComparison.OrdinalIgnoreCase));
         var psi = new ProcessStartInfo
         {
@@ -57,9 +244,21 @@ public sealed class CodexQuotaProvider : IQuotaProvider
         if (isBatch)
         {
             if (executable.Contains('"') || executable.IndexOfAny(new[] { '\r', '\n', '&', '|', '<', '>', '%', '!' }) >= 0) throw new InvalidOperationException();
-            psi.Arguments = $"/d /s /c \"\"{executable}\" app-server\"";
+            var overrides = string.Concat(mcpArguments.Chunk(2).Select(pair => $" -c \"{pair[1]}\""));
+            psi.Arguments = $"/d /v:off /s /c \"\"{executable}\" app-server{overrides}\"";
         }
-        else psi.ArgumentList.Add("app-server");
+        else
+        {
+            psi.ArgumentList.Add("app-server");
+            foreach (var argument in mcpArguments) psi.ArgumentList.Add(argument);
+        }
+        return psi;
+    }
+
+    private static async Task<QuotaSnapshot> FetchCliAsync(PluginSettings settings, CancellationToken ct)
+    {
+        var executable = FindExecutable(settings.CodexExecutablePath) ?? throw new FileNotFoundException();
+        var psi = CreateCliStartInfo(executable, ReadMcpDisableArguments());
         using var process = Process.Start(psi) ?? throw new InvalidOperationException();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(12));
@@ -107,7 +306,10 @@ public sealed class CodexQuotaProvider : IQuotaProvider
         throw new InvalidOperationException();
     }
 
-    private static async Task<QuotaSnapshot> FetchWebAsync(PluginSettings settings, CancellationToken ct)
+    private static Task<QuotaSnapshot> FetchWebAsync(PluginSettings settings, CancellationToken ct) =>
+        FetchWebAsync(settings, Http, ct);
+
+    internal static async Task<QuotaSnapshot> FetchWebAsync(PluginSettings settings, HttpClient http, CancellationToken ct)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -124,7 +326,9 @@ public sealed class CodexQuotaProvider : IQuotaProvider
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access.GetString());
         if (tokens.TryGetProperty("account_id", out var account) && account.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(account.GetString()))
             request.Headers.TryAddWithoutValidation("ChatGPT-Account-Id", account.GetString());
-        using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            throw new WebRateLimitedException(response.Headers.RetryAfter);
         response.EnsureSuccessStatusCode();
         await using var responseStream = await response.Content.ReadAsStreamAsync(ct);
         using var json = await JsonDocument.ParseAsync(responseStream, cancellationToken: ct);
@@ -191,15 +395,18 @@ public static class CodexQuotaParser
             try { resets = DateTimeOffset.FromUnixTimeSeconds(epoch); } catch (ArgumentOutOfRangeException) { }
         }
         else if (reset.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(reset.GetString(), out var parsed)) resets = parsed;
-        var label = minutes switch
-        {
-            null => "额度",
-            <= 360 => "5h",
-            >= 1440 => "7d",
-            _ => $"{minutes / 60}h"
-        };
+        var label = WindowLabel(minutes);
         metrics.Add(new(id, label, label, Math.Clamp(100 - value, 0, 100), Math.Clamp(value, 0, 100), minutes, resets, true));
     }
+
+    internal static string WindowLabel(int? minutes) => minutes switch
+    {
+        null => "额度",
+        <= 360 => "5h",
+        >= 1440 => "7d",
+        _ => $"{minutes / 60}h"
+    };
+
     private static JsonElement Get(JsonElement element, string name) =>
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) ? value : default;
     private static string? Text(JsonElement element) => element.ValueKind == JsonValueKind.String ? element.GetString() : null;
