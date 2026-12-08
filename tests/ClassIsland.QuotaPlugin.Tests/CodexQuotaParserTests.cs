@@ -4,46 +4,56 @@ using Xunit;
 
 namespace ClassIsland.QuotaPlugin.Tests;
 
-public class CodexQuotaParserTests
+public sealed class CodexQuotaParserTests
 {
-    private static JsonElement Json(string s) => JsonDocument.Parse(s).RootElement;
     [Fact]
-    public void DeduplicatesMain()
+    public void ReadsActualTokenCountEventWithWeeklyPrimaryAndNullSecondary()
     {
-        var s = CodexQuotaParser.ParseAppServer(Json("""{"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":25,"windowDurationMins":300}},"rateLimitsByLimitId":{"CODEX":{"primary":{"usedPercent":25,"windowDurationMins":300}}}}}"""));
-        Assert.Single(s.Groups); Assert.Null(s.SecondaryMetric); Assert.Equal(75, s.PrimaryMetric!.RemainingPercent);
+        var snapshot = Parse("""
+            {"timestamp":"2026-12-08T20:49:57.464Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"limit_id":"codex","primary":{"used_percent":10.0,"window_minutes":10080,"resets_at":1796888290},"secondary":null,"credits":{"has_credits":false,"unlimited":false,"balance":"0"},"plan_type":"prolite"}}}
+            """)!;
+        Assert.Equal("prolite", snapshot.PlanName);
+        Assert.Equal("0", snapshot.CreditsSummary);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-08T20:49:57.464Z"), snapshot.SourceUpdatedAt);
+        var window = Assert.Single(snapshot.Groups);
+        Assert.Equal("primary", window.Id);
+        Assert.Equal(90, window.RemainingPercent);
+        Assert.Equal(10, window.UsedPercent);
+        Assert.Equal(10080, window.WindowDurationMinutes);
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1796888290), window.ResetsAt);
+        Assert.Null(snapshot.SecondaryMetric);
     }
+
+    [Fact]
+    public void ReadsTopLevelWindowsAndIsoResetWithNullNestedLimits()
+    {
+        var snapshot = Parse("""
+            {"payload":{"rate_limits":null},"rate_limits":{"primary":{"used_percent":25,"window_minutes":300,"resets_at":"2026-12-09T01:00:00Z"},"secondary":{"used_percent":60,"window_minutes":10080},"credits":{"unlimited":true}}}
+            """)!;
+        Assert.Equal("无限", snapshot.CreditsSummary);
+        Assert.Equal(75, snapshot.PrimaryMetric!.RemainingPercent);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-09T01:00:00Z"), snapshot.PrimaryMetric.ResetsAt);
+        Assert.Equal(40, snapshot.SecondaryMetric!.RemainingPercent);
+        Assert.Equal(2, snapshot.Groups.Count);
+    }
+
+    [Fact]
+    public void AcceptsSecondaryAsOnlyValidWindow()
+    {
+        var snapshot = Parse("""{"rate_limits":{"primary":{"used_percent":"invalid"},"secondary":{"used_percent":15}}}""")!;
+        Assert.Equal("secondary", Assert.Single(snapshot.Groups).Id);
+        Assert.Equal(85, snapshot.PrimaryMetric!.RemainingPercent);
+    }
+
     [Theory]
-    [InlineData(300,10080)]
-    [InlineData(10080,300)]
-    public void SortsMainWindowsAndPreservesOther(int first, int second)
+    [InlineData("{}")]
+    [InlineData("""{"payload":{"rate_limits":null}}""")]
+    [InlineData("""{"rate_limits":{"primary":{"used_percent":"bad"},"secondary":null}}""")]
+    public void IgnoresEventsWithoutUsableLimits(string json) => Assert.Null(Parse(json));
+
+    private static ClassIsland.QuotaPlugin.Models.QuotaSnapshot? Parse(string json)
     {
-        var json = """{"result":{"rateLimits":{"limitId":"codex","primary":{"usedPercent":25,"windowDurationMins":FIRST},"secondary":{"usedPercent":55,"windowDurationMins":SECOND}},"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":25,"windowDurationMins":300}},"other":{"primary":{"usedPercent":10,"windowDurationMins":30}}}}}""".Replace("FIRST", first.ToString()).Replace("SECOND", second.ToString());
-        var s = CodexQuotaParser.ParseAppServer(Json(json));
-        Assert.Equal(3, s.Groups.Count); Assert.Equal(300, s.PrimaryMetric!.WindowDurationMinutes); Assert.Equal(10080, s.SecondaryMetric!.WindowDurationMinutes);
-        Assert.Contains(s.Groups, m => m.Id == "other-primary");
-    }
-    [Theory]
-    [InlineData("""{"unlimited":true}""", "无限")]
-    [InlineData("""{"balance":12.5}""", "12.5")]
-    [InlineData("""{"balance":"24"}""", "24")]
-    public void Credits(string credits, string expected)
-    {
-        var s = CodexQuotaParser.ParseAppServer(Json("""{"result":{"rateLimits":{"primary":{"usedPercent":20},"credits":CREDITS}}}""".Replace("CREDITS", credits)));
-        Assert.Equal(expected, s.CreditsSummary);
-    }
-    [Fact]
-    public void WebUsage()
-    {
-        var s = CodexQuotaParser.ParseWeb(Json("""{"plan_type":"plus","rate_limit":{"primary_window":{"used_percent":25,"limit_window_seconds":18000,"reset_at":1700000000},"secondary_window":null}}"""));
-        Assert.Equal("plus", s.PlanName); Assert.Equal(300, s.PrimaryMetric!.WindowDurationMinutes); Assert.Equal(75, s.PrimaryMetric.RemainingPercent);
-    }
-    [Fact]
-    public void FallbackAndInvalid()
-    {
-        var s = CodexQuotaParser.ParseAppServer(Json("""{"result":{"rateLimitsByLimitId":{"codex":{"primary":{"usedPercent":10}}}}}"""));
-        Assert.Single(s.Groups);
-        Assert.Throws<InvalidOperationException>(() => CodexQuotaParser.ParseAppServer(Json("{}")));
-        Assert.Throws<InvalidOperationException>(() => CodexQuotaParser.ParseWeb(Json("null")));
+        using var doc = JsonDocument.Parse(json);
+        return CodexQuotaParser.ParseSessionEvent(doc.RootElement);
     }
 }

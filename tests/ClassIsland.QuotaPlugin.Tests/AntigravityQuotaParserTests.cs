@@ -23,21 +23,6 @@ public class AntigravityQuotaParserTests
         Assert.Equal(40, snapshot.PrimaryMetric!.RemainingPercent);
         Assert.NotNull(snapshot.PrimaryMetric.ResetsAt);
     }
-    [Theory]
-    [InlineData("{\"buckets\":[{\"bucketId\":\"gemini-5h\",\"remainingFraction\":0.4}]}", "gemini-5h")]
-    [InlineData("{\"groups\":[{\"buckets\":[{\"bucketId\":\"3p-weekly\",\"remainingFraction\":0.4}]}]}", "3p-weekly")]
-    [InlineData("{\"groups\":{\"gemini-flash\":{\"remainingFraction\":0.4}}}", "gemini-flash")]
-    [InlineData("{\"models\":[{\"name\":\"Gemini 4 Neon\",\"quotaInfo\":{\"remainingFraction\":0.4}}]}", "gemini")]
-    [InlineData("{\"quota\":{\"claude\":{\"remainingFraction\":0.4}}}", "claude")]
-    [InlineData("{\"userStatus\":{\"cascadeModelConfigData\":{\"clientModelConfigs\":[{\"label\":\"Claude\",\"quotaInfo\":{\"remainingFraction\":0.4}}]}}}", "claude")]
-    [InlineData("{\"result\":\"{\\\"groups\\\":{\\\"claude\\\":{\\\"remainingFraction\\\":0.4}}}\"}", "claude")]
-    public void CliStructures(string json, string id)
-    {
-        var snapshot = AntigravityQuotaParser.ParseAgyCli(Json(json));
-        Assert.Equal("CLI", snapshot.SourceLabel);
-        Assert.Equal(id, snapshot.PrimaryMetric!.Id);
-        Assert.Equal(40, snapshot.PrimaryMetric.RemainingPercent);
-    }
     [Fact]
     public void WrappedQuotaSummaryPreservesWindowsAndResetTimes()
     {
@@ -91,5 +76,5 @@ public class AntigravityQuotaParserTests
     }
 
     [Fact]
-    public void InvalidQuotaDoesNotBecomeSuccess() => Assert.Throws<InvalidOperationException>(() => AntigravityQuotaParser.ParseAgyCli(Json("{}")));
+    public void InvalidQuotaDoesNotBecomeSuccess() => Assert.Throws<InvalidOperationException>(() => AntigravityQuotaParser.ParseQuotaSummary(Json("{}"), "本地服务"));
 }

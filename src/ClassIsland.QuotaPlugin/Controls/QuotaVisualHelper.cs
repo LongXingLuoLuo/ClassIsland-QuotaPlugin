@@ -323,18 +323,15 @@ internal static class QuotaVisualHelper
             return "尚未采集";
 
         var now = DateTimeOffset.Now;
-        var suffix = "";
-        if (snapshot.Status == QuotaFetchStatus.Cached)
+        var resetTimes = snapshot.Groups.Concat(new[] { snapshot.PrimaryMetric, snapshot.SecondaryMetric })
+            .OfType<QuotaMetric>().Select(m => m.ResetsAt).OfType<DateTimeOffset>().ToArray();
+        var suffix = resetTimes.Length > 0 && resetTimes.All(reset => reset <= now) ? " · 待刷新" : "";
+        if (snapshot.SourceUpdatedAt is { } sourceTime)
         {
-            var resetTimes = snapshot.Groups.Concat(new[] { snapshot.PrimaryMetric, snapshot.SecondaryMetric })
-                .OfType<QuotaMetric>().Select(m => m.ResetsAt).OfType<DateTimeOffset>().ToArray();
-            if (resetTimes.Length > 0 && resetTimes.All(reset => reset <= now)) suffix = " · 待刷新";
-            if (snapshot.SourceUpdatedAt is { } cachedAt)
-            {
-                var localCached = cachedAt.ToLocalTime();
-                var fmt = localCached.Date == now.Date ? "HH:mm" : "MM-dd HH:mm";
-                return $"缓存于 {localCached.ToString(fmt)}{suffix}";
-            }
+            var localSourceTime = sourceTime.ToLocalTime();
+            var format = localSourceTime.Date == now.Date ? "HH:mm" : "MM-dd HH:mm";
+            var prefix = snapshot.Status == QuotaFetchStatus.Cached ? "缓存于" : "记录于";
+            return $"{prefix} {localSourceTime.ToString(format)}{suffix}";
         }
 
         var localFetched = snapshot.FetchedAt.ToLocalTime();

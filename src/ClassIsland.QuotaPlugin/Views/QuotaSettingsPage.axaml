@@ -199,31 +199,11 @@
                            FontWeight="SemiBold"
                            Margin="2,0,0,2" />
 
-                <fa:SettingsExpander Header="自定义 codex 可执行文件路径"
-                                     Description="留空将自动从系统 PATH 与 npm 全局目录探测">
+                <fa:SettingsExpander Header="自定义 Codex 会话日志目录"
+                                     Description="留空默认 ~/.codex/sessions。仅本地只读会话日志与缓存，零远程请求、零子进程。">
                     <fa:SettingsExpander.Footer>
-                        <TextBox x:Name="CodexPathInput"
-                                 Watermark="留空自动探测"
-                                 Width="300"
-                                 TextChanged="OnTextSettingChanged" />
-                    </fa:SettingsExpander.Footer>
-                </fa:SettingsExpander>
-
-                <fa:SettingsExpander Header="优先使用 Codex HTTP 用量接口"
-                                     Description="开启后优先通过轻量 HTTP 接口查询用量，无需启动子进程，可避免闪窗。接口不可用或凭据过期时自动回退本地 CLI。关闭后仅使用本地 CLI。">
-                    <fa:SettingsExpander.Footer>
-                        <ToggleSwitch x:Name="CodexWebFallbackSwitch"
-                                      OnContent="开启"
-                                      OffContent="关闭"
-                                      IsCheckedChanged="OnToggleSettingChanged" />
-                    </fa:SettingsExpander.Footer>
-                </fa:SettingsExpander>
-
-                <fa:SettingsExpander Header="自定义 auth.json 路径"
-                                     Description="留空默认读取当前用户目录下的 .codex/auth.json">
-                    <fa:SettingsExpander.Footer>
-                        <TextBox x:Name="CodexAuthPathInput"
-                                 Watermark="留空使用 ~/.codex/auth.json"
+                        <TextBox x:Name="CodexSessionsDirectoryInput"
+                                 Watermark="~/.codex/sessions"
                                  Width="300"
                                  TextChanged="OnTextSettingChanged" />
                     </fa:SettingsExpander.Footer>
@@ -237,7 +217,7 @@
                            FontWeight="SemiBold"
                            Margin="2,0,0,2" />
 
-                <fa:SettingsExpander Header="启用本机 Antigravity 本地服务" Description="主通道，仅访问本机回环地址，零外网请求">
+                <fa:SettingsExpander Header="启用本机 Antigravity 本地服务" Description="仅访问本机回环地址，零外网请求">
                     <fa:SettingsExpander.Footer>
                         <ToggleSwitch x:Name="AntigravityLocalServiceSwitch" OnContent="开启" OffContent="关闭" IsCheckedChanged="OnToggleSettingChanged" />
                     </fa:SettingsExpander.Footer>
@@ -249,25 +229,7 @@
                     </fa:SettingsExpander.Footer>
                 </fa:SettingsExpander>
 
-                <fa:SettingsExpander Header="启用官方 agy usage CLI" Description="备选通道，本地服务不可用时读取官方 CLI">
-                    <fa:SettingsExpander.Footer>
-                        <ToggleSwitch x:Name="AntigravityCliSwitch" OnContent="开启" OffContent="关闭" IsCheckedChanged="OnToggleSettingChanged" />
-                    </fa:SettingsExpander.Footer>
-                </fa:SettingsExpander>
-
-                <fa:SettingsExpander Header="CLI 刷新间隔（秒）" Description="默认 600 秒，最小 180 秒，避免频繁启动 CLI">
-                    <fa:SettingsExpander.Footer>
-                        <NumericUpDown x:Name="AntigravityCliIntervalInput" Minimum="180" Increment="30" Width="150" ValueChanged="OnNumericSettingChanged" />
-                    </fa:SettingsExpander.Footer>
-                </fa:SettingsExpander>
-
-                <fa:SettingsExpander Header="agy 可执行文件路径" Description="留空自动探测官方 agy CLI">
-                    <fa:SettingsExpander.Footer>
-                        <TextBox x:Name="AntigravityExecutablePathInput" Watermark="留空自动探测" Width="300" TextChanged="OnTextSettingChanged" />
-                    </fa:SettingsExpander.Footer>
-                </fa:SettingsExpander>
-
-                <fa:SettingsExpander Header="启用本地快照缓存兜底" Description="离线或冷却时只读上次本地快照，不依赖 OpenCode">
+                <fa:SettingsExpander Header="启用本地快照缓存兜底" Description="本地服务不可用时读取上次脱敏快照">
                     <fa:SettingsExpander.Footer>
                         <ToggleSwitch x:Name="AntigravityLocalCacheSwitch" OnContent="开启" OffContent="关闭" IsCheckedChanged="OnToggleSettingChanged" />
                     </fa:SettingsExpander.Footer>

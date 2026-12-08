@@ -82,7 +82,7 @@ public partial class QuotaDetailCard : UserControl
                 var health = metric.GetHealthLevel(warningThreshold, criticalThreshold);
                 overallHealth = QuotaVisualHelper.CombineWorstHealth(overallHealth, health);
                 var isWeekly = QuotaVisualHelper.IsWeeklyMetric(metric);
-                MetricsPanel.Children.Add(BuildMetricRow(metric, percentMode, modeSuffix, health, snapshot!.Status, isLight, isWeekly));
+                MetricsPanel.Children.Add(BuildMetricRow(metric, percentMode, modeSuffix, health, snapshot!, isLight, isWeekly));
             }
         }
         else
@@ -125,16 +125,21 @@ public partial class QuotaDetailCard : UserControl
         PercentDisplayMode mode,
         string modeSuffix,
         QuotaHealthLevel health,
-        QuotaFetchStatus status,
+        QuotaSnapshot snapshot,
         bool isLight,
         bool isSecondaryAccent)
     {
-        var palette = QuotaVisualHelper.GetPalette(health, status, isLight, isSecondaryAccent);
+        var palette = QuotaVisualHelper.GetPalette(health, snapshot.Status, isLight, isSecondaryAccent);
         var displayPercent = metric.GetDisplayPercent(mode);
         var now = DateTimeOffset.UtcNow;
-        var countdown = status == QuotaFetchStatus.Cached && metric.ResetsAt is { } reset && reset <= now
-            ? "已过重置时间（缓存）"
-            : metric.FormatCountdown(now) is { Length: > 0 } remaining ? $"{remaining} 后重置" : null;
+        var countdown = metric.FormatCountdown(now) is { Length: > 0 } remaining ? $"{remaining} 后重置" : null;
+        if (metric.ResetsAt is { } reset && reset <= now)
+        {
+            if (snapshot.Status == QuotaFetchStatus.Cached)
+                countdown = "已过重置时间（缓存）";
+            else if (snapshot.SourceLabel == "本地日志")
+                countdown = "已过重置时间（本地日志）";
+        }
 
         var container = new StackPanel { Spacing = 4 };
 

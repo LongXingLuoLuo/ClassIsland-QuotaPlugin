@@ -39,17 +39,17 @@ public sealed class AntigravityLocalProviderTests : IDisposable
         }));
         var provider = new AntigravityQuotaProvider();
         await WriteHub(hub, 12345, "old-fixture");
-        Assert.NotNull(await provider.LocalAsync(_directory, http, false, default));
+        Assert.NotNull(await provider.LocalAsync(_directory, http, default));
         await WriteHub(otherHub, 12346, "replacement-fixture");
         File.SetLastWriteTimeUtc(otherHub, DateTime.UtcNow.AddMinutes(1));
-        Assert.NotNull(await provider.LocalAsync(_directory, http, false, default));
+        Assert.NotNull(await provider.LocalAsync(_directory, http, default));
         if (deleteHub) File.Delete(hub);
         else
         {
             File.Delete(otherHub);
             await WriteHub(hub, updatedPort, updatedToken);
         }
-        Assert.NotNull(await provider.LocalAsync(_directory, http, false, default));
+        Assert.NotNull(await provider.LocalAsync(_directory, http, default));
 
         Assert.Equal(new[]
         {
@@ -60,24 +60,12 @@ public sealed class AntigravityLocalProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task UnavailableDiagnosticContainsOnlyChannelStatuses()
+    public async Task UnavailableDiagnosticDoesNotExposeLocalErrors()
     {
-        var provider = new AntigravityQuotaProvider(local: _ => throw new IOException("fixture-secret"),
-            cli: (_, _) => throw new InvalidOperationException("fixture-email@example.com"));
+        var provider = new AntigravityQuotaProvider(local: _ => throw new IOException("fixture-secret"));
         var result = await provider.FetchAsync(new(), true, default);
         Assert.Equal(QuotaFetchStatus.Unavailable, result.Status);
-        Assert.Equal("Antigravity 额度不可用 (local=failed, cli=failed)", result.ErrorMessage);
-    }
-
-    [Fact]
-    public void AgyNativeExecutableWinsAcrossDirectories()
-    {
-        var early = Directory.CreateDirectory(Path.Combine(_directory, "early")).FullName;
-        var late = Directory.CreateDirectory(Path.Combine(_directory, "late")).FullName;
-        File.WriteAllText(Path.Combine(early, "agy.cmd"), "");
-        var native = Path.Combine(late, OperatingSystem.IsWindows() ? "agy.exe" : "agy");
-        File.WriteAllText(native, "");
-        Assert.Equal(native, AntigravityQuotaProvider.FindExecutable("", [early, late]));
+        Assert.Equal("Antigravity 本地服务暂无额度数据", result.ErrorMessage);
     }
 
     private sealed class LocalHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
@@ -98,7 +86,7 @@ public sealed class AntigravityLocalProviderTests : IDisposable
         Assert.Equal(new[] { "Id", "Label", "ShortLabel", "RemainingPercent", "UsedPercent", "WindowMinutes", "ResetsAt", "IsAvailable" }, doc.RootElement.GetProperty("Groups")[0].EnumerateObject().Select(p => p.Name));
         Assert.DoesNotContain("secret", System.Text.Encoding.UTF8.GetString(bytes));
         Assert.DoesNotContain("@", System.Text.Encoding.UTF8.GetString(bytes));
-        var offline = new AntigravityQuotaProvider(store, local: _ => Task.FromResult<QuotaSnapshot?>(null), cli: (_, _) => Task.FromResult<QuotaSnapshot?>(null));
+        var offline = new AntigravityQuotaProvider(store, local: _ => Task.FromResult<QuotaSnapshot?>(null));
         var cached = await offline.FetchAsync(new(), false, default);
         Assert.Equal(QuotaFetchStatus.Cached, cached.Status);
         Assert.Equal("本地缓存", cached.SourceLabel);
@@ -108,59 +96,83 @@ public sealed class AntigravityLocalProviderTests : IDisposable
     }
 
     [Fact]
-    public async Task ChannelsHaveSeparateCooldownsAndForceBypassesBoth()
+    public async Task LocalServiceRespectsCooldownAndForceAndKeepsMemoryAfterFailure()
     {
         var now = DateTimeOffset.UtcNow;
-        var localCalls = 0; var cliCalls = 0; var localWorks = true;
-        var provider = new AntigravityQuotaProvider(now: () => now,
-            local: _ => { localCalls++; return Task.FromResult<QuotaSnapshot?>(localWorks ? Snapshot() : null); },
-            cli: (_, _) => { cliCalls++; return Task.FromResult<QuotaSnapshot?>(Snapshot()); });
+        var localCalls = 0;
+        var localWorks = true;
+        var provider = new AntigravityQuotaProvider(now: () => now, local: _ =>
+        {
+            localCalls++;
+            return Task.FromResult<QuotaSnapshot?>(localWorks ? Snapshot() : null);
+        });
         var settings = new PluginSettings();
-        await provider.FetchAsync(settings, false, default);
+        Assert.Equal(TimeSpan.FromSeconds(180), provider.GetRefreshInterval(settings, null));
+        Assert.Equal(QuotaFetchStatus.Ok, (await provider.FetchAsync(settings, default)).Status);
         now = now.AddSeconds(179);
-        await provider.FetchAsync(settings, false, default);
-        Assert.Equal(1, localCalls); Assert.Equal(0, cliCalls);
-        localWorks = false; now = now.AddSeconds(1);
-        await provider.FetchAsync(settings, false, default);
-        Assert.Equal(2, localCalls); Assert.Equal(1, cliCalls);
-        for (var i = 0; i < 3; i++) { now = now.AddSeconds(180); await provider.FetchAsync(settings, false, default); }
-        Assert.Equal(5, localCalls); Assert.Equal(1, cliCalls);
-        now = now.AddSeconds(60);
-        await provider.FetchAsync(settings, false, default);
-        Assert.Equal(2, cliCalls);
-        await provider.FetchAsync(settings, true, default);
-        Assert.Equal(6, localCalls); Assert.Equal(3, cliCalls);
+        Assert.Equal(QuotaFetchStatus.Ok, (await provider.FetchAsync(settings, default)).Status);
+        Assert.Equal(1, localCalls);
+
+        localWorks = false;
+        now = now.AddSeconds(1);
+        Assert.Equal(QuotaFetchStatus.Cached, (await provider.FetchAsync(settings, default)).Status);
+        Assert.Equal(QuotaFetchStatus.Cached, (await provider.FetchAsync(settings, default)).Status);
+        Assert.Equal(2, localCalls);
+
+        localWorks = true;
+        Assert.Equal(QuotaFetchStatus.Ok, (await provider.FetchAsync(settings, true, default)).Status);
+        Assert.Equal(3, localCalls);
+        settings.EnableAntigravityLocalService = false;
+        Assert.Equal(QuotaFetchStatus.Cached, (await provider.FetchAsync(settings, true, default)).Status);
+        Assert.Equal(3, localCalls);
     }
 
     [Fact]
-    public async Task FailedCliAlsoCoolsDownWithoutMemoryAndCacheCanBeUsed()
+    public async Task FailedLocalServiceCoolsDownWithOnlyDiskCache()
     {
         var store = new AntigravityLocalCacheStore(_directory);
         await store.WriteAsync(Snapshot(), default);
-        var calls = 0; var now = DateTimeOffset.UtcNow;
-        var provider = new AntigravityQuotaProvider(store, () => now, _ => Task.FromResult<QuotaSnapshot?>(null),
-            (_, _) => { calls++; throw new IOException(); });
-        for (var i = 0; i < 4; i++)
-        {
-            Assert.Equal("本地缓存", (await provider.FetchAsync(new(), false, default)).SourceLabel);
-            now = now.AddSeconds(180);
-        }
+        var calls = 0;
+        var now = DateTimeOffset.UtcNow;
+        var provider = new AntigravityQuotaProvider(store, () => now, _ => { calls++; throw new IOException(); });
+        Assert.Equal("本地缓存", (await provider.FetchAsync(new(), default)).SourceLabel);
+        now = now.AddSeconds(179);
+        Assert.Equal("本地缓存", (await provider.FetchAsync(new(), default)).SourceLabel);
         Assert.Equal(1, calls);
-        await provider.FetchAsync(new(), false, default);
+        now = now.AddSeconds(1);
+        await provider.FetchAsync(new(), default);
         Assert.Equal(2, calls);
     }
 
     [Fact]
-    public void LegacySettingsLoadAndNewIntervalsClamp()
+    public void LegacySettingsIgnoreRemovedFieldsAndKeepSupportedValues()
     {
         Directory.CreateDirectory(_directory);
-        File.WriteAllText(Path.Combine(_directory, "Settings.json"), """{"RefreshIntervalSeconds":77,"EnableAntigravityCloudRealtime":true,"AntigravityCloudEndpoint":"old","AntigravityOAuthClientId":"old","AntigravityOAuthClientSecret":"old","AntigravityRealtimeAuthMode":2,"OpenCodeAntigravityAccountsPath":"old","EnableAntigravityCacheFallback":true}""");
+        var path = Path.Combine(_directory, "Settings.json");
+        File.WriteAllText(path, """
+            {"RefreshIntervalSeconds":77,"EnableAntigravityCloudRealtime":true,"AntigravityCloudEndpoint":"old",
+             "AntigravityOAuthClientSecret":"old","OpenCodeAntigravityAccountsPath":"old",
+             "CodexExecutablePath":"old","EnableCodexWebFallback":true,"CodexAuthFilePath":"old",
+             "EnableAntigravityCli":true,"AntigravityCliIntervalSeconds":600,"AntigravityExecutablePath":"old",
+             "EnableAntigravityLocalService":false,"EnableAntigravityLocalCacheFallback":false}
+            """);
         using var service = new PluginSettingsService(_directory);
         var settings = service.Settings;
         Assert.Equal(77, settings.RefreshIntervalSeconds);
-        Assert.True(settings.EnableAntigravityLocalService); Assert.True(settings.EnableAntigravityCli); Assert.True(settings.EnableAntigravityLocalCacheFallback);
-        Assert.Equal(180, settings.AntigravityLocalServiceIntervalSeconds); Assert.Equal(600, settings.AntigravityCliIntervalSeconds);
-        settings.AntigravityLocalServiceIntervalSeconds = 0; settings.AntigravityCliIntervalSeconds = 0; settings.RefreshIntervalSeconds = 0;
-        Assert.Equal(60, settings.AntigravityLocalServiceIntervalSeconds); Assert.Equal(180, settings.AntigravityCliIntervalSeconds); Assert.Equal(30, settings.RefreshIntervalSeconds);
+        Assert.Equal("", settings.CodexSessionsDirectory);
+        Assert.False(settings.EnableAntigravityLocalService);
+        Assert.False(settings.EnableAntigravityLocalCacheFallback);
+        Assert.Equal(180, settings.AntigravityLocalServiceIntervalSeconds);
+        settings.AntigravityLocalServiceIntervalSeconds = 0;
+        settings.RefreshIntervalSeconds = 0;
+        settings.CodexSessionsDirectory = "custom-sessions";
+        Assert.Equal(60, settings.AntigravityLocalServiceIntervalSeconds);
+        Assert.Equal(30, settings.RefreshIntervalSeconds);
+        service.Save();
+        var saved = File.ReadAllText(path);
+        Assert.Contains("custom-sessions", saved);
+        Assert.DoesNotContain("Cli", saved);
+        Assert.DoesNotContain("WebFallback", saved);
+        Assert.DoesNotContain("Cloud", saved);
     }
 }

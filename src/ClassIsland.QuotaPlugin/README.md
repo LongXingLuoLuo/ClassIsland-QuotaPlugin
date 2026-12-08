@@ -1,5 +1,6 @@
 # AI Quota Monitor
 
-ClassIsland 额度监控插件，支持 Codex 与 Antigravity 额度显示和设置保存。
-开启「优先使用 Codex HTTP 用量接口」后，插件读取本机 Codex 登录凭据，优先通过轻量 HTTP 接口查询用量。HTTP 查询无需启动子进程，可避免闪窗。接口不可用或凭据过期时自动回退本地 CLI。关闭该开关后仅使用本地 CLI。
-Antigravity 依次读取本机 language_server RPC、官方 `agy usage --json`，最后只读插件自有的脱敏快照缓存。自动刷新默认分别为 180 秒和 600 秒；手动立即刷新跳过冷却。
+ClassIsland 额度监控插件，在本机显示 Codex 与 Antigravity 额度。额度采集不访问外网，也不启动子进程。
+
+- **Codex** 只读会话日志，默认目录为 ~/.codex/sessions，可在设置中指定。插件检查最近写入的最多 25 个 JSONL 文件，显示其中最新的有效额度记录。没有可用记录时，依次读取内存和本地脱敏快照。
+- **Antigravity** 只访问 127.0.0.1 上的本地 Language Server。自动采集间隔默认 180 秒，最少 60 秒。手动刷新跳过冷却。本地服务不可用时可启用磁盘快照兜底。

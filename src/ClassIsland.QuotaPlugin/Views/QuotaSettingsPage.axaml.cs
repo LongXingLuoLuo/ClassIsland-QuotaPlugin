@@ -104,19 +104,12 @@ public partial class QuotaSettingsPage : SettingsPageBase
             WarningThresholdInput.Value = (decimal)s.WarningThresholdPercent;
             CriticalThresholdInput.Value = (decimal)s.CriticalThresholdPercent;
 
-            if (CodexPathInput.Text != s.CodexExecutablePath)
-                CodexPathInput.Text = s.CodexExecutablePath;
-            CodexWebFallbackSwitch.IsChecked = s.EnableCodexWebFallback;
-            if (CodexAuthPathInput.Text != s.CodexAuthFilePath)
-                CodexAuthPathInput.Text = s.CodexAuthFilePath;
+            if (CodexSessionsDirectoryInput.Text != s.CodexSessionsDirectory)
+                CodexSessionsDirectoryInput.Text = s.CodexSessionsDirectory;
 
             AntigravityLocalServiceSwitch.IsChecked = s.EnableAntigravityLocalService;
             AntigravityLocalIntervalInput.Value = s.AntigravityLocalServiceIntervalSeconds;
-            AntigravityCliSwitch.IsChecked = s.EnableAntigravityCli;
-            AntigravityCliIntervalInput.Value = s.AntigravityCliIntervalSeconds;
             AntigravityLocalCacheSwitch.IsChecked = s.EnableAntigravityLocalCacheFallback;
-            if (AntigravityExecutablePathInput.Text != s.AntigravityExecutablePath)
-                AntigravityExecutablePathInput.Text = s.AntigravityExecutablePath;
         }
         finally
         {
@@ -223,8 +216,6 @@ public partial class QuotaSettingsPage : SettingsPageBase
             s.RefreshIntervalSeconds = Math.Clamp((int)Math.Round(value), 30, 3600);
         else if (ReferenceEquals(sender, AntigravityLocalIntervalInput))
             s.AntigravityLocalServiceIntervalSeconds = (int)Math.Clamp(Math.Round(value), 60, int.MaxValue);
-        else if (ReferenceEquals(sender, AntigravityCliIntervalInput))
-            s.AntigravityCliIntervalSeconds = (int)Math.Clamp(Math.Round(value), 180, int.MaxValue);
         else if (ReferenceEquals(sender, WarningThresholdInput))
             s.WarningThresholdPercent = Math.Clamp((double)value, 0d, 100d);
         else if (ReferenceEquals(sender, CriticalThresholdInput))
@@ -236,13 +227,8 @@ public partial class QuotaSettingsPage : SettingsPageBase
         if (_isSyncing || _settingsService is null)
             return;
 
-        var s = _settingsService.Settings;
-        if (ReferenceEquals(sender, CodexPathInput))
-            s.CodexExecutablePath = CodexPathInput.Text ?? "";
-        else if (ReferenceEquals(sender, CodexAuthPathInput))
-            s.CodexAuthFilePath = CodexAuthPathInput.Text ?? "";
-        else if (ReferenceEquals(sender, AntigravityExecutablePathInput))
-            s.AntigravityExecutablePath = AntigravityExecutablePathInput.Text ?? "";
+        if (ReferenceEquals(sender, CodexSessionsDirectoryInput))
+            _settingsService.Settings.CodexSessionsDirectory = CodexSessionsDirectoryInput.Text ?? "";
     }
 
     private void OnToggleSettingChanged(object? sender, RoutedEventArgs e)
@@ -251,14 +237,8 @@ public partial class QuotaSettingsPage : SettingsPageBase
             return;
 
         var s = _settingsService.Settings;
-        if (ReferenceEquals(sender, CodexWebFallbackSwitch))
-        {
-            s.EnableCodexWebFallback = CodexWebFallbackSwitch.IsChecked ?? false;
-        }
-        else if (ReferenceEquals(sender, AntigravityLocalServiceSwitch))
+        if (ReferenceEquals(sender, AntigravityLocalServiceSwitch))
             s.EnableAntigravityLocalService = AntigravityLocalServiceSwitch.IsChecked ?? false;
-        else if (ReferenceEquals(sender, AntigravityCliSwitch))
-            s.EnableAntigravityCli = AntigravityCliSwitch.IsChecked ?? false;
         else if (ReferenceEquals(sender, AntigravityLocalCacheSwitch))
             s.EnableAntigravityLocalCacheFallback = AntigravityLocalCacheSwitch.IsChecked ?? false;
     }

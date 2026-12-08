@@ -37,7 +37,7 @@ public sealed class CodexLocalCacheStore(string configFolder)
             ProviderId = "codex",
             DisplayName = "Codex",
             ShortTag = "CX",
-            SourceLabel = snapshot.SourceLabel is "接口" or "CLI" ? snapshot.SourceLabel : "",
+            SourceLabel = "本地日志",
             PrimaryMetric = snapshot.PrimaryMetric is { } primary ? SanitizeMetric(primary) : null,
             SecondaryMetric = snapshot.SecondaryMetric is { } secondary ? SanitizeMetric(secondary) : null,
             Groups = Array.AsReadOnly(groups),
@@ -53,7 +53,7 @@ public sealed class CodexLocalCacheStore(string configFolder)
         try
         {
             var safe = Sanitize(snapshot);
-            var data = new CacheData(safe.PlanName, safe.CreditsSummary, safe.FetchedAt,
+            var data = new CacheData(safe.PlanName, safe.CreditsSummary, safe.SourceUpdatedAt ?? safe.FetchedAt,
                 safe.Groups.Select(m => new CachedGroup(m.Id, m.Label, m.ShortLabel, m.RemainingPercent,
                     m.UsedPercent, m.WindowDurationMinutes, m.ResetsAt, m.IsAvailable)).ToArray());
             Directory.CreateDirectory(configFolder);

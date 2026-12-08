@@ -36,8 +36,7 @@ public sealed class QuotaCoordinatorService : IDisposable
     internal static bool IsRefreshIntervalSetting(string? propertyName) =>
         string.IsNullOrEmpty(propertyName) || propertyName is
             nameof(PluginSettings.RefreshIntervalSeconds) or
-            nameof(PluginSettings.AntigravityLocalServiceIntervalSeconds) or
-            nameof(PluginSettings.AntigravityCliIntervalSeconds);
+            nameof(PluginSettings.AntigravityLocalServiceIntervalSeconds);
     public QuotaSnapshot? GetSnapshot(string providerId) => _snapshots.TryGetValue(providerId, out var s) ? s : null;
     public Task RefreshProviderAsync(string providerId, bool force = false)
     {

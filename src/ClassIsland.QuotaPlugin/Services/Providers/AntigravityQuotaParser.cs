@@ -67,30 +67,6 @@ public static class AntigravityQuotaParser
         };
     }
 
-    public static QuotaSnapshot ParseAgyCli(JsonElement root)
-    {
-        var result = Get(root, "result");
-        if (result.ValueKind == JsonValueKind.String)
-        {
-            using var nested = JsonDocument.Parse(result.GetString()!);
-            return ParseAgyCli(nested.RootElement);
-        }
-        if (result.ValueKind == JsonValueKind.Object) return ParseAgyCli(result);
-        if (Get(root, "userStatus").ValueKind == JsonValueKind.Object)
-            return ParseLanguageServer(root) with { SourceLabel = "CLI" };
-        try { return ParseQuotaSummary(root, "CLI", Text(Get(root, "planName"))); }
-        catch (InvalidOperationException) { }
-        foreach (var key in new[] { "groups", "models", "quota" })
-        {
-            var child = Get(root, key);
-            if (child.ValueKind == JsonValueKind.Object && Get(child, "buckets").ValueKind == JsonValueKind.Array)
-                return ParseQuotaSummary(child, "CLI", Text(Get(root, "planName")));
-            var groups = ParseGroups(child);
-            if (groups.Count > 0) return Build(groups, QuotaFetchStatus.Ok, "CLI", null) with { PlanName = Text(Get(root, "planName")) };
-        }
-        return Build(ParseGroups(root), QuotaFetchStatus.Ok, "CLI", null);
-    }
-
     private static List<QuotaMetric> ParseGroups(JsonElement obj)
     {
         var result = new List<QuotaMetric>();
