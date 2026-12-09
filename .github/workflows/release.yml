@@ -1,0 +1,109 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (for example, v0.1.6.0)'
+        required: true
+        type: string
+      dry_run:
+        description: 'Test the selected ref without publishing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Validate release tag
+        id: version
+        env:
+          REQUESTED_TAG: ${{ inputs.tag }}
+        run: |
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $env:REQUESTED_TAG
+          } else {
+            $env:GITHUB_REF_NAME
+          }
+          if ($tag -cnotmatch '\Av[0-9]+\.[0-9]+\.[0-9]+(?:\.[0-9]+)?\z') {
+            throw 'Release tag must use vX.Y.Z or vX.Y.Z.W.'
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$($tag.Substring(1))" >> $env:GITHUB_OUTPUT
+
+      - uses: actions/checkout@v4
+        with:
+          # Test the dispatched ref, build the pushed commit, or rebuild the requested tag.
+          ref: ${{ (github.event_name == 'push' || inputs.dry_run) && github.sha || format('refs/tags/{0}', steps.version.outputs.tag) }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Set package manifest version
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          $path = 'src/ClassIsland.QuotaPlugin/manifest.yml'
+          $manifest = Get-Content -LiteralPath $path -Raw
+          $pattern = '(?m)^version:[^\r\n]*'
+          if ([regex]::Matches($manifest, $pattern).Count -ne 1) {
+            throw 'Expected exactly one version field in manifest.yml.'
+          }
+          $manifest = $manifest -creplace $pattern, "version: $env:PACKAGE_VERSION"
+          Set-Content -LiteralPath $path -Value $manifest -NoNewline -Encoding utf8
+          Get-Content -LiteralPath $path
+
+      - name: Run tests
+        run: dotnet test ClassIslandTokenPlugin.sln -c Release
+
+      - name: Build release package
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: dotnet build src/ClassIsland.QuotaPlugin/ClassIsland.QuotaPlugin.csproj -c Release "-p:Version=$env:PACKAGE_VERSION"
+
+      - name: Verify package checksum
+        id: checksum
+        run: |
+          $directory = 'src/ClassIsland.QuotaPlugin/cipx'
+          $package = Join-Path $directory 'ClassIsland.QuotaPlugin.cipx'
+          $checksums = Join-Path $directory 'checksums.md'
+          foreach ($path in @($package, $checksums)) {
+            if (-not (Test-Path -LiteralPath $path -PathType Leaf)) {
+              throw "Missing package output: $path"
+            }
+          }
+          $pattern = '<!-- CLASSISLAND_PKG_MD5 \{"ClassIsland\.QuotaPlugin\.cipx":"([0-9A-Fa-f]{32})"\} -->'
+          $markers = [regex]::Matches((Get-Content -LiteralPath $checksums -Raw), $pattern)
+          if ($markers.Count -ne 1) {
+            throw 'Expected exactly one CLASSISLAND_PKG_MD5 comment for the package.'
+          }
+          if ((Get-FileHash -LiteralPath $package -Algorithm MD5).Hash -ne $markers[0].Groups[1].Value) {
+            throw 'CLASSISLAND_PKG_MD5 does not match the built package.'
+          }
+          "marker=$($markers[0].Value)" >> $env:GITHUB_OUTPUT
+
+      - name: Publish GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          PACKAGE_MD5_MARKER: ${{ steps.checksum.outputs.marker }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $notes = gh api --method POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$env:RELEASE_TAG" | ConvertFrom-Json
+          $bodyPath = Join-Path $env:RUNNER_TEMP 'quota-release-notes.md'
+          # Assemble the body so the checksum follows GitHub's generated notes.
+          $body = @($notes.body.TrimEnd(), '', $env:PACKAGE_MD5_MARKER) -join [Environment]::NewLine
+          Set-Content -LiteralPath $bodyPath -Value $body -Encoding utf8
+          gh release create $env:RELEASE_TAG 'src/ClassIsland.QuotaPlugin/cipx/ClassIsland.QuotaPlugin.cipx' --verify-tag --title $notes.name --notes-file $bodyPath
