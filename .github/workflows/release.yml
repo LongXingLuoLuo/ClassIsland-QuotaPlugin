@@ -98,12 +98,34 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.version.outputs.tag }}
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
           PACKAGE_MD5_MARKER: ${{ steps.checksum.outputs.marker }}
         run: |
           $PSNativeCommandUseErrorActionPreference = $true
           $notes = gh api --method POST "repos/$env:GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$env:RELEASE_TAG" | ConvertFrom-Json
+          $changelogSection = ''
+          if (Test-Path -LiteralPath 'CHANGELOG.md' -PathType Leaf) {
+            $changelog = Get-Content -LiteralPath 'CHANGELOG.md' -Raw
+            $escapedVersion = [regex]::Escape($env:PACKAGE_VERSION)
+            $match = [regex]::Match($changelog, "(?ms)^## \[v?$escapedVersion\][^\r\n]*\r?\n(.*?)(?=^## \[|\z)")
+            if ($match.Success) {
+              $changelogSection = $match.Groups[1].Value.Trim()
+            }
+          }
+
+          $parts = [System.Collections.Generic.List[string]]::new()
+          if (-not [string]::IsNullOrWhiteSpace($changelogSection)) {
+            $parts.Add($changelogSection)
+            $fullChangelog = [regex]::Match($notes.body, '(?m)^\*\*Full Changelog\*\*:.*$')
+            if ($fullChangelog.Success) {
+              $parts.Add($fullChangelog.Value.Trim())
+            }
+          } elseif (-not [string]::IsNullOrWhiteSpace($notes.body)) {
+            $parts.Add($notes.body.TrimEnd())
+          }
+          $parts.Add($env:PACKAGE_MD5_MARKER)
+
           $bodyPath = Join-Path $env:RUNNER_TEMP 'quota-release-notes.md'
-          # Assemble the body so the checksum follows GitHub's generated notes.
-          $body = @($notes.body.TrimEnd(), '', $env:PACKAGE_MD5_MARKER) -join [Environment]::NewLine
+          $body = $parts -join ([Environment]::NewLine + [Environment]::NewLine)
           Set-Content -LiteralPath $bodyPath -Value $body -Encoding utf8
           gh release create $env:RELEASE_TAG 'src/ClassIsland.QuotaPlugin/cipx/ClassIsland.QuotaPlugin.cipx' --verify-tag --title $notes.name --notes-file $bodyPath
