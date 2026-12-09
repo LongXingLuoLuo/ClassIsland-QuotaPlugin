@@ -44,53 +44,53 @@
         </FlyoutBase.AttachedFlyout>
 
         <Panel VerticalAlignment="Center">
-            <!-- 样式 1：Ring（默认，同心双环 / 单环仪表盘，统一外径） -->
+            <!-- 样式 1：Ring（默认，上下双弧 / 单环仪表盘，统一外径） -->
             <StackPanel x:Name="RingPanel"
                         Orientation="Horizontal"
                         Spacing="5.5"
                         VerticalAlignment="Center">
-                <Path x:Name="RingProviderIcon"
-                      Width="13.5" Height="13.5"
-                      Stretch="Uniform"
-                      Opacity="0.88"
-                      VerticalAlignment="Center" />
-
-                <Grid Width="22" Height="22" x:Name="RingVisualHost" VerticalAlignment="Center">
+                <Grid Width="24" Height="24" x:Name="RingVisualHost" VerticalAlignment="Center">
                     <controls:RingProgressControl x:Name="RingControl"
-                                                  Width="22" Height="22"
-                                                  StrokeThickness="2.6"
-                                                  SecondaryStrokeThickness="2.0"
-                                                  RingGap="1.6" />
-                    <Ellipse x:Name="RingCachedDot"
-                             Width="5.5" Height="5.5"
-                             HorizontalAlignment="Right"
-                             VerticalAlignment="Bottom"
-                             Fill="#D97706"
-                             Stroke="#B3FFFFFF"
-                             StrokeThickness="0.9"
-                             IsVisible="False" />
+                                                  Width="24" Height="24"
+                                                  StrokeThickness="2.4" />
+                    <Path x:Name="RingProviderIcon"
+                          Width="11.5" Height="11.5"
+                          Stretch="Uniform"
+                          Opacity="0.88"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center"
+                          IsVisible="False" />
+                    <Canvas IsHitTestVisible="False">
+                        <Ellipse x:Name="RingCachedDot"
+                                 Width="4.7" Height="4.7"
+                                 Fill="#D97706"
+                                 Stroke="#B3FFFFFF"
+                                 StrokeThickness="0.9"
+                                 IsVisible="False" />
+                    </Canvas>
                 </Grid>
 
-                <TextBlock x:Name="RingPrimaryText"
-                           VerticalAlignment="Center"
-                           Margin="0,0,0,0.5">
-                    <Run x:Name="RingPrimaryNumberRun" Text="--" FontSize="14" FontWeight="Bold" /><Run x:Name="RingPrimaryPercentRun" Text="" FontSize="10.5" FontWeight="SemiBold" />
-                </TextBlock>
-
-                <StackPanel x:Name="RingSecondaryGroup"
+                <StackPanel x:Name="RingPercentGroup"
                             Orientation="Horizontal"
-                            Spacing="4"
-                            VerticalAlignment="Center"
-                            IsVisible="False">
-                    <TextBlock Text="·"
-                               FontSize="12"
-                               FontWeight="SemiBold"
-                               Opacity="0.38"
-                               VerticalAlignment="Center" />
+                            Height="24"
+                            VerticalAlignment="Center">
+                    <TextBlock x:Name="RingPrimaryText" VerticalAlignment="Center">
+                        <Run x:Name="RingPrimaryNumberRun" Text="--" FontSize="14" FontWeight="Bold" /><Run x:Name="RingPrimaryPercentRun" Text="" FontSize="10.5" FontWeight="SemiBold" />
+                    </TextBlock>
+                    <Line x:Name="RingPercentSlash"
+                          Width="10" Height="22"
+                          StartPoint="8.5,3" EndPoint="1.5,19"
+                          Stretch="None"
+                          StrokeThickness="1.2"
+                          StrokeLineCap="Round"
+                          Margin="-2,0,-2,0"
+                          VerticalAlignment="Center"
+                          IsVisible="False" />
                     <TextBlock x:Name="RingSecondaryText"
-                               VerticalAlignment="Center"
-                               Margin="0,0,0,0.5">
-                        <Run x:Name="RingSecondaryNumberRun" Text="" FontSize="12.5" FontWeight="SemiBold" /><Run x:Name="RingSecondaryPercentRun" Text="" FontSize="9.5" FontWeight="Medium" />
+                               VerticalAlignment="Bottom"
+                               Margin="0,0,0,0.5"
+                               IsVisible="False">
+                        <Run x:Name="RingSecondaryNumberRun" Text="" FontSize="12" FontWeight="SemiBold" /><Run x:Name="RingSecondaryPercentRun" Text="" FontSize="8.5" FontWeight="Medium" />
                     </TextBlock>
                 </StackPanel>
 

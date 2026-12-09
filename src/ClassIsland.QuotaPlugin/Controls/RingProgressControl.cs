@@ -7,7 +7,7 @@ using Avalonia.Media;
 namespace ClassIsland.QuotaPlugin.Controls;
 
 /// <summary>
-/// 平滑抗锯齿圆环进度控件，支持单环与同心双环（外环主窗口 + 内环次窗口），从 12 点钟方向顺时针绘制圆角端帽进度弧。
+/// 圆角进度控件，支持完整单环与同半径的上下双弧。
 /// </summary>
 public sealed class RingProgressControl : Control
 {
@@ -39,9 +39,6 @@ public sealed class RingProgressControl : Control
             defaultValue: 0d,
             coerce: static (_, value) => double.IsFinite(value) ? Math.Clamp(value, 0d, 100d) : 0d);
 
-    public static readonly StyledProperty<double> SecondaryStrokeThicknessProperty =
-        AvaloniaProperty.Register<RingProgressControl, double>(nameof(SecondaryStrokeThickness), 2.0d);
-
     public static readonly StyledProperty<IBrush?> SecondaryTrackBrushProperty =
         AvaloniaProperty.Register<RingProgressControl, IBrush?>(
             nameof(SecondaryTrackBrush),
@@ -51,9 +48,6 @@ public sealed class RingProgressControl : Control
         AvaloniaProperty.Register<RingProgressControl, IBrush?>(
             nameof(SecondaryAccentBrush),
             new SolidColorBrush(Color.Parse("#10B981")));
-
-    public static readonly StyledProperty<double> RingGapProperty =
-        AvaloniaProperty.Register<RingProgressControl, double>(nameof(RingGap), 1.6d);
 
     public static readonly StyledProperty<string?> CenterTextProperty =
         AvaloniaProperty.Register<RingProgressControl, string?>(nameof(CenterText));
@@ -76,10 +70,8 @@ public sealed class RingProgressControl : Control
             AccentBrushProperty,
             HasSecondaryRingProperty,
             SecondaryProgressProperty,
-            SecondaryStrokeThicknessProperty,
             SecondaryTrackBrushProperty,
             SecondaryAccentBrushProperty,
-            RingGapProperty,
             CenterTextProperty,
             CenterTextBrushProperty,
             CenterFontSizeProperty,
@@ -122,12 +114,6 @@ public sealed class RingProgressControl : Control
         set => SetValue(SecondaryProgressProperty, value);
     }
 
-    public double SecondaryStrokeThickness
-    {
-        get => GetValue(SecondaryStrokeThicknessProperty);
-        set => SetValue(SecondaryStrokeThicknessProperty, value);
-    }
-
     public IBrush? SecondaryTrackBrush
     {
         get => GetValue(SecondaryTrackBrushProperty);
@@ -138,12 +124,6 @@ public sealed class RingProgressControl : Control
     {
         get => GetValue(SecondaryAccentBrushProperty);
         set => SetValue(SecondaryAccentBrushProperty, value);
-    }
-
-    public double RingGap
-    {
-        get => GetValue(RingGapProperty);
-        set => SetValue(RingGapProperty, value);
     }
 
     public string? CenterText
@@ -172,7 +152,7 @@ public sealed class RingProgressControl : Control
 
     protected override Size MeasureOverride(Size availableSize)
     {
-        var fallback = HasSecondaryRing ? 22d : 20d;
+        const double fallback = 24d;
         var w = double.IsInfinity(availableSize.Width) ? fallback : availableSize.Width;
         var h = double.IsInfinity(availableSize.Height) ? fallback : availableSize.Height;
         var side = Math.Max(12d, Math.Min(w, h));
@@ -197,38 +177,20 @@ public sealed class RingProgressControl : Control
         var outerRadius = outerDiameter * 0.5d;
         var center = new Point(width * 0.5d, height * 0.5d);
 
-        // 1. 外环（单环模式为主指标；双环模式为 5h 主窗口）
-        DrawRing(
-            context,
-            center,
-            outerRadius,
-            outerStroke,
-            Progress,
-            TrackBrush,
-            AccentBrush,
-            IsIndeterminate);
-
-        // 2. 内环（仅双环模式绘制，代表 7d 次窗口，保持清晰间隔不粘连）
         if (HasSecondaryRing)
         {
-            var innerStroke = Math.Clamp(SecondaryStrokeThickness, 1d, minSide * 0.28d);
-            var gap = Math.Max(0.8d, RingGap);
-            var innerRadius = outerRadius - outerStroke * 0.5d - gap - innerStroke * 0.5d;
-            if (innerRadius > 1.5d)
-            {
-                DrawRing(
-                    context,
-                    center,
-                    innerRadius,
-                    innerStroke,
-                    SecondaryProgress,
-                    SecondaryTrackBrush ?? TrackBrush,
-                    SecondaryAccentBrush ?? AccentBrush,
-                    isIndeterminate: false);
-            }
+            DrawRing(context, center, outerRadius, outerStroke, Progress, TrackBrush, AccentBrush,
+                IsIndeterminate, startDegrees: 167d, sweepDegrees: 206d);
+            DrawRing(context, center, outerRadius, outerStroke, SecondaryProgress,
+                SecondaryTrackBrush ?? TrackBrush, SecondaryAccentBrush ?? AccentBrush,
+                isIndeterminate: false, startDegrees: 145d, sweepDegrees: -110d);
+        }
+        else
+        {
+            DrawRing(context, center, outerRadius, outerStroke, Progress, TrackBrush, AccentBrush,
+                IsIndeterminate, startDegrees: -90d, sweepDegrees: 360d);
         }
 
-        // 3. 可选中心数字文本（仅单环或空间充足时使用）
         if (!string.IsNullOrWhiteSpace(CenterText))
         {
             var textBrush = CenterTextBrush ?? TextElement.GetForeground(this) ?? Brushes.White;
@@ -256,12 +218,15 @@ public sealed class RingProgressControl : Control
         double progress,
         IBrush? trackBrush,
         IBrush? accentBrush,
-        bool isIndeterminate)
+        bool isIndeterminate,
+        double startDegrees,
+        double sweepDegrees)
     {
+        var isFullRing = sweepDegrees == 360d;
         if (trackBrush is not null)
         {
-            var trackPen = new Pen(trackBrush, stroke);
-            context.DrawEllipse(null, trackPen, center, radius, radius);
+            var trackPen = new Pen(trackBrush, stroke, lineCap: PenLineCap.Round);
+            DrawArc(context, trackPen, center, radius, startDegrees, sweepDegrees);
         }
 
         if (accentBrush is null)
@@ -274,24 +239,31 @@ public sealed class RingProgressControl : Control
                 stroke,
                 dashStyle: new DashStyle(new[] { 1.4d, 2.2d }, 0d),
                 lineCap: PenLineCap.Round);
-            context.DrawEllipse(null, dashedPen, center, radius, radius);
+            DrawArc(context, dashedPen, center, radius, startDegrees, sweepDegrees);
             return;
         }
 
-        if (progress <= 0.05d)
+        if (progress <= (isFullRing ? 0.05d : 0d))
             return;
 
+        var progressSweep = isFullRing && progress >= 99.95d
+            ? sweepDegrees
+            : sweepDegrees * (progress / 100d);
         var accentPen = new Pen(accentBrush, stroke, lineCap: PenLineCap.Round);
-        if (progress >= 99.95d)
+        DrawArc(context, accentPen, center, radius, startDegrees, progressSweep);
+    }
+
+    private static void DrawArc(
+        DrawingContext context, Pen pen, Point center, double radius, double startDegrees, double sweepDegrees)
+    {
+        if (sweepDegrees == 360d)
         {
-            context.DrawEllipse(null, accentPen, center, radius, radius);
+            context.DrawEllipse(null, pen, center, radius, radius);
             return;
         }
 
-        var sweepDegrees = progress * 3.6d;
-        var startRad = -Math.PI * 0.5d;
-        var endRad = startRad + sweepDegrees * Math.PI / 180d;
-
+        var startRad = startDegrees * Math.PI / 180d;
+        var endRad = (startDegrees + sweepDegrees) * Math.PI / 180d;
         var startPoint = new Point(
             center.X + radius * Math.Cos(startRad),
             center.Y + radius * Math.Sin(startRad));
@@ -307,11 +279,11 @@ public sealed class RingProgressControl : Control
                 endPoint,
                 new Size(radius, radius),
                 rotationAngle: 0d,
-                isLargeArc: sweepDegrees > 180d,
-                sweepDirection: SweepDirection.Clockwise);
+                isLargeArc: Math.Abs(sweepDegrees) > 180d,
+                sweepDirection: sweepDegrees > 0d ? SweepDirection.Clockwise : SweepDirection.CounterClockwise);
             gc.EndFigure(isClosed: false);
         }
 
-        context.DrawGeometry(null, accentPen, geometry);
+        context.DrawGeometry(null, pen, geometry);
     }
 }

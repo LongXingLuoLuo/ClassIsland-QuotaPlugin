@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using ClassIsland.QuotaPlugin.Models;
 
@@ -25,6 +26,9 @@ public partial class QuotaDisplayView : UserControl
     private static readonly IBrush DarkHoverBrush = new SolidColorBrush(Color.FromArgb(24, 255, 255, 255));
     private static readonly IBrush LightCachedStroke = new SolidColorBrush(Color.FromArgb(220, 255, 255, 255));
     private static readonly IBrush DarkCachedStroke = new SolidColorBrush(Color.FromArgb(210, 15, 23, 42));
+
+    private static readonly IBrush LightRingSlash = new SolidColorBrush(Color.FromArgb(56, 15, 23, 42));
+    private static readonly IBrush DarkRingSlash = new SolidColorBrush(Color.FromArgb(66, 226, 232, 240));
 
     private readonly QuotaDetailCard _tooltipDetailCard;
     private QuotaSnapshot? _lastSnapshot;
@@ -123,9 +127,9 @@ public partial class QuotaDisplayView : UserControl
 
         // 按周期严格配色：5h 正常态翡翠绿，7d/周 正常态晴空蓝；触发警戒/告急时自动切换琥珀/珊瑚红
         var primaryIsWeekly = QuotaVisualHelper.IsWeeklyMetric(primary);
-        var secondaryIsWeekly = QuotaVisualHelper.IsWeeklyMetric(secondary) || (!primaryIsWeekly && secondary is not null);
+        var secondaryIsWeekly = QuotaVisualHelper.IsWeeklyMetric(secondary);
         var primaryPalette = QuotaVisualHelper.GetPalette(primaryHealth, status, isLight, isSecondaryAccent: primaryIsWeekly);
-        var secondaryPalette = QuotaVisualHelper.GetPalette(secondaryHealth, status, isLight, isSecondaryAccent: secondaryIsWeekly);
+        var secondaryPalette = QuotaVisualHelper.GetPalette(secondaryHealth, status, isLight, isSecondaryAccent: secondaryIsWeekly || (!primaryIsWeekly && secondary is not null));
 
         var countdownColumn = ResolveCountdownColumn(
             primary,
@@ -157,12 +161,31 @@ public partial class QuotaDisplayView : UserControl
         switch (style)
         {
             case QuotaDisplayStyle.Ring:
+            {
+                var weeklyFirst = showDualVisual && !primaryIsWeekly && secondaryIsWeekly;
+                var upperPalette = weeklyFirst ? secondaryPalette : primaryPalette;
+                var lowerPalette = weeklyFirst ? primaryPalette : secondaryPalette;
+
+                var ringCountdown = countdownColumn;
+                if (showDualVisual)
+                {
+                    var upperMetric = weeklyFirst ? secondary : primary;
+                    var lowerMetric = weeklyFirst ? primary : secondary;
+                    ringCountdown = showCountdown
+                        ? new CountdownColumnState(upperMetric?.FormatCountdown(), upperPalette.Accent,
+                            lowerMetric?.FormatCountdown(), lowerPalette.Accent)
+                        : default;
+                }
+
                 UpdateRingStyle(
-                    primaryPercent, secondaryPercent, countdownColumn, iconGeometry, iconBrush,
-                    primaryPalette, secondaryPalette, secondaryTrackBrush, cachedDotBrush,
+                    weeklyFirst ? secondaryPercent : primaryPercent,
+                    weeklyFirst ? primaryPercent : secondaryPercent,
+                    ringCountdown, iconGeometry, iconBrush,
+                    upperPalette, lowerPalette, secondaryTrackBrush, cachedDotBrush,
                     isLight, isCached, isUnavailable, compact,
-                    showLabel, showDualVisual, showSecondaryText);
+                    showLabel, showDualVisual);
                 break;
+            }
 
             case QuotaDisplayStyle.Pill:
                 UpdatePillStyle(
@@ -313,55 +336,74 @@ public partial class QuotaDisplayView : UserControl
         bool isUnavailable,
         bool compact,
         bool showIcon,
-        bool showDualVisual,
         bool showSecondaryText)
     {
-        // 单环与双环保持完全一致的外径：正常 22px，紧凑 21px
-        var ringSize = compact ? 21d : 22d;
+        var ringSize = compact ? 22d : 24d;
+        var stroke = compact ? 2.2d : 2.4d;
         RingVisualHost.Width = ringSize;
         RingVisualHost.Height = ringSize;
         RingControl.Width = ringSize;
         RingControl.Height = ringSize;
 
-        RingControl.StrokeThickness = compact ? 2.4d : 2.6d;
+        RingControl.StrokeThickness = stroke;
         RingControl.Progress = primaryPercent ?? 0d;
         RingControl.TrackBrush = primaryPalette.Track;
         RingControl.AccentBrush = primaryPalette.Accent;
         RingControl.IsIndeterminate = isUnavailable && !primaryPercent.HasValue;
 
-        RingControl.HasSecondaryRing = showDualVisual;
+        RingControl.HasSecondaryRing = showSecondaryText;
         RingControl.SecondaryProgress = secondaryPercent ?? 0d;
-        RingControl.SecondaryStrokeThickness = compact ? 1.8d : 2.0d;
-        RingControl.RingGap = compact ? 1.4d : 1.6d;
         RingControl.SecondaryTrackBrush = secondaryTrackBrush;
         RingControl.SecondaryAccentBrush = secondaryPalette.Accent;
 
+        var dotSize = compact ? 4.2d : 4.7d;
+        var radius = (ringSize - stroke) / 2d;
+        var dotOffset = (ringSize - dotSize) / 2d;
+        const double gapAngle = 24d * Math.PI / 180d;
+        RingCachedDot.Width = dotSize;
+        RingCachedDot.Height = dotSize;
+        Canvas.SetLeft(RingCachedDot, dotOffset + radius * Math.Cos(gapAngle));
+        Canvas.SetTop(RingCachedDot, dotOffset + radius * Math.Sin(gapAngle));
         RingCachedDot.IsVisible = isCached;
         RingCachedDot.Fill = cachedDotBrush;
         RingCachedDot.Stroke = isLight ? LightCachedStroke : DarkCachedStroke;
 
         RingPanel.Spacing = compact ? 4.5d : 5.5d;
 
+        var iconSize = compact ? 10.5d : 11.5d;
+        RingProviderIcon.Width = iconSize;
+        RingProviderIcon.Height = iconSize;
         RingProviderIcon.IsVisible = showIcon;
         RingProviderIcon.Data = iconGeometry;
         RingProviderIcon.Fill = iconBrush;
+
+        RingPercentGroup.Height = ringSize;
+        RingPrimaryText.VerticalAlignment = showSecondaryText ? VerticalAlignment.Top : VerticalAlignment.Center;
+        RingPrimaryText.Margin = showSecondaryText ? new Thickness(0, 0.5, 0, 0) : default;
+        RingPercentSlash.IsVisible = showSecondaryText;
+        RingPercentSlash.Stroke = isLight ? LightRingSlash : DarkRingSlash;
+        RingSecondaryText.IsVisible = showSecondaryText;
 
         SetPercentRuns(
             RingPrimaryNumberRun,
             RingPrimaryPercentRun,
             primaryPercent,
-            numberSize: compact ? 13.5d : 14d,
-            percentSize: compact ? 10d : 10.5d,
+            numberSize: showSecondaryText ? (compact ? 12d : 13d) : (compact ? 13.5d : 14d),
+            percentSize: showSecondaryText ? (compact ? 8.5d : 9d) : (compact ? 10d : 10.5d),
             primaryPalette);
 
-        RingSecondaryGroup.IsVisible = showSecondaryText;
         SetPercentRuns(
             RingSecondaryNumberRun,
             RingSecondaryPercentRun,
             secondaryPercent,
-            numberSize: 12.5d,
-            percentSize: 9.5d,
+            numberSize: compact ? 11d : 12d,
+            percentSize: compact ? 8d : 8.5d,
             secondaryPalette);
+
+        if (showSecondaryText && countdownColumn.HasTop != countdownColumn.HasBottom)
+            RingCountdownColumn.VerticalAlignment = countdownColumn.HasTop ? VerticalAlignment.Top : VerticalAlignment.Bottom;
+        else
+            RingCountdownColumn.VerticalAlignment = VerticalAlignment.Center;
 
         ApplyCountdownColumn(RingCountdownColumn, RingCountdownTopText, RingCountdownBottomText, countdownColumn, compact, isLight);
     }
